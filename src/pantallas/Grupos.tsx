@@ -38,7 +38,7 @@ export default function Grupos({ ir }: { ir: (p: Pantalla) => void }) {
 
       <ul className="space-y-2">
         {grupos?.map((g) => (
-          <li key={g.id} className="bg-white rounded-xl shadow p-4 flex items-center gap-2">
+          <li key={g.id} className="bg-white rounded-xl shadow p-4 flex flex-wrap items-center gap-2">
             <span className="flex-1 font-medium">{g.nombre}</span>
             <button
               className="text-sm border rounded-lg px-3 py-1"
@@ -51,6 +51,12 @@ export default function Grupos({ ir }: { ir: (p: Pantalla) => void }) {
               onClick={() => ir({ tipo: 'lista', grupoId: g.id })}
             >
               Pasar lista
+            </button>
+            <button
+              className="text-sm bg-purple-600 text-white rounded-lg px-3 py-1"
+              onClick={() => ir({ tipo: 'calif', grupoId: g.id, pestana: 'captura' })}
+            >
+              Calificaciones
             </button>
           </li>
         ))}

@@ -69,6 +69,78 @@ export interface Anotacion {
   json: string
 }
 
+// ── Calificaciones (Etapa 15) ─────────────────────────────────
+
+// Cómo califica un grupo: escala, mínimo aprobatorio y redondeo
+export type Redondeo = 'truncar1' | 'redondear1' | 'redondear0' | 'truncar0'
+
+export interface ConfigCalif {
+  grupoId: number // la clave es el propio grupo (1 configuración por grupo)
+  escala: number // 10 o 100
+  minimo: number // calificación mínima aprobatoria (ej. 6)
+  redondeo: Redondeo // cómo se muestran los promedios
+  minimoReportable: number // ej. 5: en boleta no se anota menos de 5 (0 = sin límite)
+  retardo: number // cuánto vale un retardo en la asistencia: 1, 0.5 o 0
+  margenRiesgo: number // "en riesgo" si está a menos de esto del mínimo (ej. 1)
+}
+
+// Un periodo de evaluación: trimestre, bimestre, parcial…
+export interface Periodo {
+  id: number
+  grupoId: number
+  nombre: string // "Trimestre 1"
+  orden: number
+  inicio?: string // "2026-08-31" (opcional, sirve para la asistencia)
+  fin?: string
+}
+
+// Un criterio de evaluación con su porcentaje (peso)
+export type TipoCriterio = 'actividades' | 'asistencia' | 'participacion'
+
+export interface Criterio {
+  id: number
+  grupoId: number
+  nombre: string // "Examen", "Tareas"…
+  peso: number // porcentaje: todos juntos deben sumar 100
+  tipo: TipoCriterio
+  modo: 'promedio' | 'puntos' // promedio: cada actividad vale igual; puntos: se suman los puntos
+  meta: number // solo participación: cuántas participaciones = 100 %
+  color: string
+  orden: number
+}
+
+// Una actividad calificable: un examen, una tarea, un proyecto…
+export interface Actividad {
+  id: number
+  grupoId: number
+  periodoId: number
+  criterioId: number
+  nombre: string
+  fecha: string
+  max: number // puntaje máximo (ej. 10 o 100)
+}
+
+// La calificación de UN alumno en UNA actividad.
+// marca: 'NE' = no entregó (cuenta como 0), 'EX' = exento/justificado (no cuenta)
+export interface Nota {
+  id: number
+  grupoId: number
+  actividadId: number
+  alumnoId: number
+  valor?: number
+  marca?: 'NE' | 'EX'
+}
+
+// Una participación (+1) o una llamada de atención (-1)
+export interface Participacion {
+  id: number
+  grupoId: number
+  periodoId: number
+  alumnoId: number
+  fecha: string
+  valor: number // 1 o -1
+}
+
 // 2) Creamos la base de datos con sus "tablas"
 export const db = new Dexie('EduGradoDB') as Dexie & {
   grupos: EntityTable<Grupo, 'id'>
@@ -79,6 +151,12 @@ export const db = new Dexie('EduGradoDB') as Dexie & {
   agendas: EntityTable<AgendaPdf, 'id'>
   // Clave compuesta: [agendaId, pagina] identifica cada página
   anotaciones: Table<Anotacion, [number, number]>
+  configCalif: EntityTable<ConfigCalif, 'grupoId'>
+  periodos: EntityTable<Periodo, 'id'>
+  criterios: EntityTable<Criterio, 'id'>
+  actividades: EntityTable<Actividad, 'id'>
+  notas: EntityTable<Nota, 'id'>
+  participaciones: EntityTable<Participacion, 'id'>
 }
 
 // 3) Indicamos qué campos se pueden buscar rápido.
@@ -98,6 +176,17 @@ db.version(2).stores({
   recordatorios: '++id, fecha, hecho',
   agendas: '++id, nombre',
   anotaciones: '[agendaId+pagina], agendaId',
+})
+
+// Versión 3 (Etapa 15): calificaciones. Solo agregamos tablas nuevas,
+// así que lo que ya tenías (grupos, asistencias, agenda) no se toca.
+db.version(3).stores({
+  configCalif: 'grupoId',
+  periodos: '++id, grupoId',
+  criterios: '++id, grupoId',
+  actividades: '++id, grupoId, periodoId, criterioId',
+  notas: '++id, grupoId, actividadId, [actividadId+alumnoId], alumnoId',
+  participaciones: '++id, grupoId, periodoId, alumnoId',
 })
 
 // Fecha de hoy en formato AAAA-MM-DD (hora local)

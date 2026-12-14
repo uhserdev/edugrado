@@ -1,6 +1,6 @@
 # EduGrado
 
-App para docentes (PWA): grupos, alumnos, pase de lista y agenda (horario, recordatorios y agenda PDF editable con lápiz, texto, sellos y exportación). Funciona sin internet y se instala en teléfono, tablet o PC.
+App para docentes (PWA): grupos, alumnos, pase de lista, agenda (horario, recordatorios y agenda PDF editable con lápiz, texto, sellos y exportación) y calificaciones (criterios con porcentajes, promedios por periodo y final, participación, alertas de alumnos en riesgo y exportación a Excel). Funciona sin internet y se instala en teléfono, tablet o PC.
 
 ## Requisitos
 
