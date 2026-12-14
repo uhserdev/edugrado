@@ -11,6 +11,13 @@ export default defineConfig({
     VitePWA({       // convierte la web en app instalable y offline
       registerType: 'autoUpdate', // si subes una versión nueva, se actualiza sola
       includeAssets: ['favicon.svg'],
+      // Etapa 6: qué archivos se guardan para usar SIN internet.
+      // Agregamos fuentes (woff2), el "motor" de PDF (mjs, wasm)
+      // y las fuentes estándar de PDF (pfb, ttf).
+      workbox: {
+        globPatterns: ['**/*.{js,mjs,css,html,svg,png,woff2,wasm,pfb,ttf}'],
+        maximumFileSizeToCacheInBytes: 6 * 1024 * 1024, // el motor de PDF pesa ~1.3 MB
+      },
       manifest: {
         name: 'EduGrado',
         short_name: 'EduGrado',

@@ -10,8 +10,16 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@fontsource/caveat": "^5.3.1",
+    "@fontsource/comic-neue": "^5.3.1",
+    "@fontsource/merriweather": "^5.3.1",
+    "@fontsource/patrick-hand": "^5.3.1",
+    "@fontsource/roboto": "^5.3.1",
     "dexie": "^4.4.7",
     "dexie-react-hooks": "^4.4.0",
+    "fabric": "^7.4.0",
+    "pdf-lib": "^1.17.1",
+    "pdfjs-dist": "^6.5.438",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
@@ -31,5 +39,8 @@
     "workbox-build": {
       "glob": "^14.0.6"
     }
+  },
+  "allowScripts": {
+    "canvas@3.2.5": true
   }
 }

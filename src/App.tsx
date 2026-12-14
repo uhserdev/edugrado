@@ -3,31 +3,68 @@
 // Para empezar no usamos un "router": guardamos en una variable
 // en qué pantalla estamos y qué grupo está abierto.
 // ─────────────────────────────────────────────────────────────
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import Grupos from './pantallas/Grupos'
 import Alumnos from './pantallas/Alumnos'
 import PasarLista from './pantallas/PasarLista'
+import Agenda from './pantallas/agenda/Agenda'
+import { useAvisos } from './pantallas/agenda/avisos'
+
+// El editor de PDF se descarga solo la primera vez que se abre (carga diferida)
+const EditorPdf = lazy(() => import('./pantallas/agenda/EditorPdf'))
+
+export type PestanaAgenda = 'horario' | 'recordatorios' | 'pdf'
 
 export type Pantalla =
   | { tipo: 'grupos' }
   | { tipo: 'alumnos'; grupoId: number }
   | { tipo: 'lista'; grupoId: number }
+  | { tipo: 'agenda'; pestana: PestanaAgenda }
+  | { tipo: 'editor'; agendaId: number }
 
 export default function App() {
   const [pantalla, setPantalla] = useState<Pantalla>({ tipo: 'grupos' })
 
+  // Revisa cada minuto si hay recordatorios que avisar
+  useAvisos()
+
+  // El editor de PDF ocupa toda la pantalla (sin encabezado)
+  if (pantalla.tipo === 'editor') {
+    return (
+      <Suspense fallback={<p className="p-6">⏳ Abriendo editor…</p>}>
+        <EditorPdf
+          agendaId={pantalla.agendaId}
+          salir={() => setPantalla({ tipo: 'agenda', pestana: 'pdf' })}
+        />
+      </Suspense>
+    )
+  }
+
+  const enAgenda = pantalla.tipo === 'agenda'
+  const pestanaBtn = (activa: boolean) =>
+    `px-3 py-1 rounded-lg text-sm font-medium ${activa ? 'bg-white text-blue-700' : 'bg-blue-500/60'}`
+
   return (
     <div className="min-h-screen bg-slate-50 text-slate-800">
-      <header className="bg-blue-600 text-white p-4 shadow">
+      <header className="bg-blue-600 text-white p-4 shadow flex items-center gap-2">
         <h1
-          className="text-xl font-bold cursor-pointer"
+          className="text-xl font-bold cursor-pointer flex-1"
           onClick={() => setPantalla({ tipo: 'grupos' })}
         >
           📘 EduGrado
         </h1>
+        <button className={pestanaBtn(!enAgenda)} onClick={() => setPantalla({ tipo: 'grupos' })}>
+          👥 Grupos
+        </button>
+        <button
+          className={pestanaBtn(enAgenda)}
+          onClick={() => setPantalla({ tipo: 'agenda', pestana: 'horario' })}
+        >
+          🗓️ Agenda
+        </button>
       </header>
 
-      <main className="max-w-2xl mx-auto p-4">
+      <main className={`${enAgenda ? 'max-w-6xl' : 'max-w-2xl'} mx-auto p-4`}>
         {pantalla.tipo === 'grupos' && <Grupos ir={setPantalla} />}
         {pantalla.tipo === 'alumnos' && (
           <Alumnos grupoId={pantalla.grupoId} ir={setPantalla} />
@@ -35,6 +72,7 @@ export default function App() {
         {pantalla.tipo === 'lista' && (
           <PasarLista grupoId={pantalla.grupoId} ir={setPantalla} />
         )}
+        {pantalla.tipo === 'agenda' && <Agenda pestana={pantalla.pestana} ir={setPantalla} />}
       </main>
     </div>
   )
