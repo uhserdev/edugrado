@@ -9,21 +9,25 @@ import Alumnos from './pantallas/Alumnos'
 import PasarLista from './pantallas/PasarLista'
 import Agenda from './pantallas/agenda/Agenda'
 import Calificaciones from './pantallas/calificaciones/Calificaciones'
+import ReporteAsistencia from './pantallas/asistencia/ReporteAsistencia'
+import Rubricas from './pantallas/rubricas/Rubricas'
 import { useAvisos } from './pantallas/agenda/avisos'
 
 // El editor de PDF se descarga solo la primera vez que se abre (carga diferida)
 const EditorPdf = lazy(() => import('./pantallas/agenda/EditorPdf'))
 
 export type PestanaAgenda = 'horario' | 'recordatorios' | 'pdf'
-export type PestanaCalif = 'captura' | 'promedios' | 'participacion' | 'alertas' | 'configurar'
+export type PestanaCalif = 'captura' | 'promedios' | 'participacion' | 'alertas' | 'boletas' | 'configurar'
 
 export type Pantalla =
   | { tipo: 'grupos' }
   | { tipo: 'alumnos'; grupoId: number }
   | { tipo: 'lista'; grupoId: number }
+  | { tipo: 'asistencia'; grupoId: number } // reportes de asistencia (etapa 16)
   | { tipo: 'agenda'; pestana: PestanaAgenda }
   | { tipo: 'editor'; agendaId: number }
   | { tipo: 'calif'; grupoId: number; pestana: PestanaCalif }
+  | { tipo: 'rubricas' } // biblioteca de rúbricas (etapa 17)
 
 export default function App() {
   const [pantalla, setPantalla] = useState<Pantalla>({ tipo: 'grupos' })
@@ -44,7 +48,8 @@ export default function App() {
   }
 
   const enAgenda = pantalla.tipo === 'agenda'
-  const ancha = enAgenda || pantalla.tipo === 'calif' // pantallas con tablas grandes
+  const enRubricas = pantalla.tipo === 'rubricas'
+  const ancha = enAgenda || enRubricas || pantalla.tipo === 'calif' || pantalla.tipo === 'asistencia' // pantallas con tablas grandes
   const pestanaBtn = (activa: boolean) =>
     `px-3 py-1 rounded-lg text-sm font-medium ${activa ? 'bg-white text-blue-700' : 'bg-blue-500/60'}`
 
@@ -57,14 +62,19 @@ export default function App() {
         >
           📘 EduGrado
         </h1>
-        <button className={pestanaBtn(!enAgenda)} onClick={() => setPantalla({ tipo: 'grupos' })}>
-          👥 Grupos
+        {/* En teléfono solo se ve el emoji; desde tablet, también el texto */}
+        <button aria-label="Grupos" className={pestanaBtn(!enAgenda && !enRubricas)} onClick={() => setPantalla({ tipo: 'grupos' })}>
+          👥<span className="hidden sm:inline"> Grupos</span>
         </button>
         <button
+          aria-label="Agenda"
           className={pestanaBtn(enAgenda)}
           onClick={() => setPantalla({ tipo: 'agenda', pestana: 'horario' })}
         >
-          🗓️ Agenda
+          🗓️<span className="hidden sm:inline"> Agenda</span>
+        </button>
+        <button aria-label="Rúbricas" className={pestanaBtn(enRubricas)} onClick={() => setPantalla({ tipo: 'rubricas' })}>
+          📐<span className="hidden sm:inline"> Rúbricas</span>
         </button>
       </header>
 
@@ -76,9 +86,13 @@ export default function App() {
         {pantalla.tipo === 'lista' && (
           <PasarLista grupoId={pantalla.grupoId} ir={setPantalla} />
         )}
+        {pantalla.tipo === 'asistencia' && (
+          <ReporteAsistencia grupoId={pantalla.grupoId} ir={setPantalla} />
+        )}
         {pantalla.tipo === 'calif' && (
           <Calificaciones grupoId={pantalla.grupoId} pestana={pantalla.pestana} ir={setPantalla} />
         )}
+        {pantalla.tipo === 'rubricas' && <Rubricas />}
         {pantalla.tipo === 'agenda' && <Agenda pestana={pantalla.pestana} ir={setPantalla} />}
       </main>
     </div>

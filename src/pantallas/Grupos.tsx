@@ -53,6 +53,12 @@ export default function Grupos({ ir }: { ir: (p: Pantalla) => void }) {
               Pasar lista
             </button>
             <button
+              className="text-sm border border-green-600 text-green-700 rounded-lg px-3 py-1"
+              onClick={() => ir({ tipo: 'asistencia', grupoId: g.id })}
+            >
+              📊 Asistencia
+            </button>
+            <button
               className="text-sm bg-purple-600 text-white rounded-lg px-3 py-1"
               onClick={() => ir({ tipo: 'calif', grupoId: g.id, pestana: 'captura' })}
             >

@@ -8,6 +8,7 @@ import { alertasDe, estadoDe, formatear, textoNota } from '../../calificaciones/
 import type { CalifListo } from '../../calificaciones/datos'
 import { claseEstado, textoEstado, textoNecesita } from './colores'
 import Modal from './Modal'
+import { descargarBoletas, mapaObservaciones } from '../../reportes/generar'
 
 type Props = { calif: CalifListo; alumnoId: number; periodoId?: number; cerrar: () => void }
 
@@ -55,6 +56,19 @@ export default function FichaAlumno({ calif, alumnoId, periodoId, cerrar }: Prop
             )}
           </div>
         </div>
+
+        {/* Etapa 16: la boleta de este alumno en PDF */}
+        <button
+          className="border rounded-lg px-3 py-1 text-sm print:hidden"
+          onClick={() =>
+            descargarBoletas(calif, [alumno], {
+              conDesglose: true,
+              observaciones: mapaObservaciones(calif.grupo?.id ?? 0),
+            }).catch((e) => alert('No se pudo crear el PDF: ' + e.message))
+          }
+        >
+          📄 Boleta PDF
+        </button>
 
         {alertas.length > 0 && (
           <div className="flex flex-wrap gap-1">

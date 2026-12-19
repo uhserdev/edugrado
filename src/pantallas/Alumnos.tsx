@@ -26,8 +26,9 @@ export default function Alumnos({ grupoId, ir }: Props) {
   async function borrar(id: number) {
     if (!confirm('¿Eliminar este alumno? También se borran sus calificaciones.')) return
     // Etapa 15: borramos también sus calificaciones y participaciones
-    await db.transaction('rw', db.alumnos, db.notas, db.participaciones, async () => {
+    await db.transaction('rw', [db.alumnos, db.notas, db.participaciones, db.evalRubricas], async () => {
       await db.notas.where('alumnoId').equals(id).delete()
+      await db.evalRubricas.where('alumnoId').equals(id).delete() // etapa 17
       await db.participaciones.where('alumnoId').equals(id).delete()
       await db.alumnos.delete(id)
     })

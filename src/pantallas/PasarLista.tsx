@@ -62,7 +62,16 @@ export default function PasarLista({ grupoId, ir }: Props) {
       <button className="text-blue-600 mb-2" onClick={() => ir({ tipo: 'grupos' })}>
         ← Grupos
       </button>
-      <h2 className="text-lg font-semibold">Lista de {grupo?.nombre}</h2>
+      <div className="flex items-center gap-2">
+        <h2 className="text-lg font-semibold flex-1">Lista de {grupo?.nombre}</h2>
+        {/* Etapa 16: acceso directo a los reportes */}
+        <button
+          className="text-sm border rounded-lg px-3 py-1"
+          onClick={() => ir({ tipo: 'asistencia', grupoId })}
+        >
+          📊 Reporte
+        </button>
+      </div>
 
       <div className="flex items-center gap-2 my-3">
         <input

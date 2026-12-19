@@ -4,13 +4,18 @@
 // Teclado: Enter/↓ siguiente alumno · ↑ anterior · ←/→ otra actividad
 // Se puede escribir: un número, NE (no entregó = 0) o EX (exento, no cuenta).
 // En tablet/teléfono: toca una celda y usa los botones NE · EX · Máx.
+// Etapa 17: si la actividad tiene rúbrica (📐), la celda es un botón
+// que abre la ventana para evaluar con la rúbrica.
 // ─────────────────────────────────────────────────────────────
 import { useMemo, useRef, useState } from 'react'
-import { db, hoy, type Actividad, type Nota } from '../../db'
+import { useLiveQuery } from 'dexie-react-hooks'
+import { db, hoy, type Actividad, type Nota, type Rubrica } from '../../db'
 import { estadoDe, formatear, leerCaptura, textoNota } from '../../calificaciones/calculo'
 import { borrarActividad, guardarNota, type CalifListo } from '../../calificaciones/datos'
 import { claseEstado } from './colores'
 import Modal from './Modal'
+import EvaluarRubrica from './EvaluarRubrica'
+import { borrarEvaluacion, descargarRubricasEvaluadas, recalcularNotas } from '../../rubricas/datos'
 
 type Props = { calif: CalifListo; periodoId: number; verAlumno: (id: number) => void }
 
@@ -20,6 +25,12 @@ export default function Captura({ calif, periodoId, verAlumno }: Props) {
   const grupoId = cfg.grupoId
   const foco = useRef<{ fila: number; col: number } | null>(null)
   const [editando, setEditando] = useState<Actividad | null>(null)
+  const [evaluando, setEvaluando] = useState<{ actividad: Actividad; fila: number } | null>(null)
+
+  // Rúbricas de la biblioteca (etapa 17), por id
+  const listaRubricas = useLiveQuery(() => db.rubricas.orderBy('nombre').toArray())
+  const rubricas = useMemo(() => new Map((listaRubricas ?? []).map((r) => [r.id, r])), [listaRubricas])
+  const rubricaDe = (a: Actividad) => (a.rubricaId != null ? rubricas.get(a.rubricaId) : undefined)
 
   const criteriosAct = datos.criterios.filter((c) => c.tipo === 'actividades')
   const colorDe = new Map(datos.criterios.map((c) => [c.id, c.color]))
@@ -44,7 +55,7 @@ export default function Captura({ calif, periodoId, verAlumno }: Props) {
 
   // ── Mover el cursor entre celdas ──
   function enfocar(fila: number, col: number): boolean {
-    const el = document.getElementById(`c-${fila}-${col}`) as HTMLInputElement | null
+    const el = document.getElementById(`c-${fila}-${col}`) as HTMLInputElement | HTMLButtonElement | null
     el?.focus()
     return el != null
   }
@@ -81,6 +92,21 @@ export default function Captura({ calif, periodoId, verAlumno }: Props) {
     }
   }
 
+  // Celdas con rúbrica: son botones. Enter/Espacio abre la rúbrica; las flechas mueven.
+  function teclasBoton(e: React.KeyboardEvent<HTMLButtonElement>, fila: number, col: number) {
+    const mov: Record<string, [number, number]> = {
+      ArrowDown: [fila + 1, col],
+      ArrowUp: [fila - 1, col],
+      ArrowRight: [fila, col + 1],
+      ArrowLeft: [fila, col - 1],
+    }
+    const destino = mov[e.key]
+    if (destino) {
+      e.preventDefault()
+      enfocar(destino[0], destino[1])
+    }
+  }
+
   // Botones NE / EX / Máx / Borrar para la celda con el cursor (útil en tablet)
   async function marcar(tipo: 'NE' | 'EX' | 'MAX' | 'BORRAR') {
     const f = foco.current
@@ -88,6 +114,8 @@ export default function Captura({ calif, periodoId, verAlumno }: Props) {
     const act = actividades[f.col]
     const al = alumnos[f.fila]
     if (!act || !al) return
+    // Si tenía evaluación con rúbrica, la quitamos: ahora manda la nota a mano
+    if (act.rubricaId != null) await borrarEvaluacion(act.id, al.id)
     const nota =
       tipo === 'BORRAR' ? null : tipo === 'MAX' ? { valor: act.max } : { marca: tipo }
     await guardarNota(grupoId, act.id, al.id, nota)
@@ -117,6 +145,7 @@ export default function Captura({ calif, periodoId, verAlumno }: Props) {
         periodoId={periodoId}
         criterios={criteriosAct}
         maxPorDefecto={cfg.escala}
+        rubricas={listaRubricas ?? []}
       />
 
       {actividades.length === 0 ? (
@@ -157,7 +186,10 @@ export default function Captura({ calif, periodoId, verAlumno }: Props) {
                       onClick={() => setEditando(a)}
                       title={`${nombreCrit.get(a.criterioId)} · toca para editar`}
                     >
-                      <div className="font-medium leading-tight max-w-24 mx-auto break-words">{a.nombre}</div>
+                      <div className="font-medium leading-tight max-w-24 mx-auto break-words">
+                        {rubricaDe(a) && <span title={`Rúbrica: ${rubricaDe(a)!.nombre}`}>📐 </span>}
+                        {a.nombre}
+                      </div>
                       <div className="text-xs text-slate-500 font-normal">/{a.max}</div>
                     </th>
                   ))}
@@ -176,6 +208,23 @@ export default function Captura({ calif, periodoId, verAlumno }: Props) {
                       </td>
                       {actividades.map((a, col) => {
                         const texto = textoNota(notas.get(`${a.id}-${al.id}`))
+                        if (rubricaDe(a))
+                          return (
+                            <td key={a.id} className="border-b border-l p-0.5">
+                              <button
+                                id={`c-${fila}-${col}`}
+                                aria-label={`${al.nombre} · ${a.nombre} · evaluar con rúbrica`}
+                                className={`w-full min-w-14 text-center rounded px-1 py-1.5 outline-none focus:ring-2 focus:ring-blue-500 hover:bg-blue-50 ${
+                                  texto === 'NE' ? 'text-red-600 font-semibold' : texto === 'EX' ? 'text-slate-400' : ''
+                                }`}
+                                onFocus={() => (foco.current = { fila, col })}
+                                onKeyDown={(e) => teclasBoton(e, fila, col)}
+                                onClick={() => setEvaluando({ actividad: a, fila })}
+                              >
+                                {texto || <span className="text-blue-400">📐</span>}
+                              </button>
+                            </td>
+                          )
                         return (
                           <td key={a.id} className="border-b border-l p-0.5">
                             <input
@@ -231,9 +280,30 @@ export default function Captura({ calif, periodoId, verAlumno }: Props) {
         </>
       )}
 
+      {evaluando && rubricaDe(evaluando.actividad) && (
+        <EvaluarRubrica
+          actividad={evaluando.actividad}
+          rubrica={rubricaDe(evaluando.actividad)!}
+          alumnos={alumnos}
+          inicio={evaluando.fila}
+          notas={notas}
+          nombreGrupo={calif.grupo?.nombre ?? ''}
+          cerrar={() => setEvaluando(null)}
+        />
+      )}
+
       {editando && (
         <EditarActividad
           actividad={editando}
+          rubricas={listaRubricas ?? []}
+          evaluar={() => {
+            setEditando(null)
+            setEvaluando({ actividad: editando, fila: 0 })
+          }}
+          pdfGrupo={() => {
+            const r = rubricaDe(editando)
+            return r ? descargarRubricasEvaluadas(r, editando, calif.grupo?.nombre ?? '', alumnos) : Promise.resolve(false)
+          }}
           criterios={criteriosAct}
           alumnoIds={alumnos.map((a) => a.id)}
           notas={notas}
@@ -250,8 +320,10 @@ function NuevaActividad(props: {
   periodoId: number
   criterios: { id: number; nombre: string }[]
   maxPorDefecto: number
+  rubricas: Rubrica[]
 }) {
-  const { grupoId, periodoId, criterios, maxPorDefecto } = props
+  const { grupoId, periodoId, criterios, maxPorDefecto, rubricas } = props
+  const [rubricaId, setRubricaId] = useState<number | ''>('')
   const [nombre, setNombre] = useState('')
   const [criterioId, setCriterioId] = useState<number | ''>('')
   const [max, setMax] = useState(String(maxPorDefecto))
@@ -263,7 +335,15 @@ function NuevaActividad(props: {
     e.preventDefault()
     const m = Number(max)
     if (!nombre.trim() || !critElegido || !(m > 0)) return
-    await db.actividades.add({ grupoId, periodoId, criterioId: critElegido, nombre: nombre.trim(), fecha, max: m })
+    await db.actividades.add({
+      grupoId,
+      periodoId,
+      criterioId: critElegido,
+      nombre: nombre.trim(),
+      fecha,
+      max: m,
+      rubricaId: rubricaId === '' ? undefined : rubricaId,
+    })
     setNombre('')
   }
 
@@ -319,6 +399,23 @@ function NuevaActividad(props: {
           onChange={(e) => setFecha(e.target.value)}
         />
       </label>
+      {rubricas.length > 0 && (
+        <label className="text-sm">
+          Rúbrica
+          <select
+            className="block border rounded-lg px-2 py-2 bg-white max-w-44"
+            value={rubricaId}
+            onChange={(e) => setRubricaId(e.target.value === '' ? '' : Number(e.target.value))}
+          >
+            <option value="">Sin rúbrica</option>
+            {rubricas.map((r) => (
+              <option key={r.id} value={r.id}>
+                📐 {r.nombre}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <button className="bg-blue-600 text-white rounded-lg px-4 py-2">Agregar</button>
     </form>
   )
@@ -327,12 +424,17 @@ function NuevaActividad(props: {
 // ── Ventana: editar o borrar una actividad ───────────────────
 function EditarActividad(props: {
   actividad: Actividad
+  rubricas: Rubrica[]
+  evaluar: () => void
+  pdfGrupo: () => Promise<boolean>
   criterios: { id: number; nombre: string }[]
   alumnoIds: number[]
   notas: Map<string, Nota>
   cerrar: () => void
 }) {
-  const { actividad: a, criterios, alumnoIds, notas, cerrar } = props
+  const { actividad: a, rubricas, evaluar, pdfGrupo, criterios, alumnoIds, notas, cerrar } = props
+  const [rubricaId, setRubricaId] = useState<number | ''>(a.rubricaId ?? '')
+  const [sinEvaluaciones, setSinEvaluaciones] = useState(false)
   const [nombre, setNombre] = useState(a.nombre)
   const [criterioId, setCriterioId] = useState(a.criterioId)
   const [max, setMax] = useState(String(a.max))
@@ -351,7 +453,18 @@ function EditarActividad(props: {
       const altas = await db.notas.where('actividadId').equals(a.id).filter((n) => (n.valor ?? 0) > m).toArray()
       await db.notas.bulkPut(altas.map((n) => ({ ...n, valor: m })))
     }
-    await db.actividades.update(a.id, { nombre: nombre.trim(), criterioId, max: m, fecha })
+    const nuevaRubrica = rubricaId === '' ? undefined : rubricaId
+    if (nuevaRubrica !== a.rubricaId) {
+      // Cambiar de rúbrica: las evaluaciones viejas ya no sirven (las notas SÍ se quedan)
+      const viejas = await db.evalRubricas.where('actividadId').equals(a.id).count()
+      if (viejas > 0 && !confirm(`Hay ${viejas} alumno(s) evaluados con la rúbrica anterior. Sus notas se quedan, pero se borra el detalle de la rúbrica. ¿Continuar?`))
+        return
+      await db.evalRubricas.where('actividadId').equals(a.id).delete()
+    }
+    await db.actividades.update(a.id, { nombre: nombre.trim(), criterioId, max: m, fecha, rubricaId: nuevaRubrica })
+    // Con rúbrica, si cambió lo que vale la actividad, se recalculan sus notas
+    const r = rubricas.find((x) => x.id === nuevaRubrica)
+    if (r && m !== a.max && nuevaRubrica === a.rubricaId) await recalcularNotas(r)
     cerrar()
   }
 
@@ -395,9 +508,42 @@ function EditarActividad(props: {
             ))}
           </select>
         </label>
+        <label className="block text-sm">
+          Rúbrica (opcional)
+          <select
+            className={`${campo} bg-white`}
+            value={rubricaId}
+            onChange={(e) => setRubricaId(e.target.value === '' ? '' : Number(e.target.value))}
+          >
+            <option value="">Sin rúbrica (capturar número)</option>
+            {rubricas.map((r) => (
+              <option key={r.id} value={r.id}>
+                📐 {r.nombre}
+              </option>
+            ))}
+          </select>
+          {rubricas.length === 0 && (
+            <span className="text-xs text-slate-500">Crea rúbricas en 📐 Rúbricas (arriba).</span>
+          )}
+        </label>
         <button className="w-full bg-blue-600 text-white rounded-lg py-2" onClick={guardarCambios}>
           Guardar
         </button>
+
+        {a.rubricaId != null && rubricaId === a.rubricaId && (
+          <div className="border-t pt-3 flex gap-2">
+            <button className="flex-1 border rounded-lg py-2 text-sm" onClick={evaluar}>
+              📐 Evaluar con rúbrica
+            </button>
+            <button
+              className="flex-1 border rounded-lg py-2 text-sm"
+              onClick={async () => setSinEvaluaciones(!(await pdfGrupo()))}
+            >
+              📄 PDF del grupo
+            </button>
+          </div>
+        )}
+        {sinEvaluaciones && <p className="text-xs text-amber-700">Aún no hay alumnos evaluados con la rúbrica.</p>}
 
         {vacios.length > 0 && (
           <div className="border-t pt-3">

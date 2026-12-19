@@ -51,22 +51,6 @@ export async function exportarPdf(agendaId: number): Promise<Blob> {
   return aBlob(await doc.save())
 }
 
-// Descarga (o comparte, en teléfonos) un archivo
-export async function entregarArchivo(blob: Blob, nombre: string) {
-  const archivo = new File([blob], nombre, { type: blob.type })
-  // En teléfono/tablet, "Compartir" permite guardarlo, mandarlo por WhatsApp, etc.
-  if (navigator.canShare?.({ files: [archivo] }) && matchMedia('(pointer: coarse)').matches) {
-    try {
-      await navigator.share({ files: [archivo], title: nombre })
-      return
-    } catch {
-      /* si cancela, intentamos descargar */
-    }
-  }
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = nombre
-  a.click()
-  setTimeout(() => URL.revokeObjectURL(url), 10_000)
-}
+// Etapa 16: entregarArchivo() se mudó a src/archivos.ts (para usarlo sin cargar Fabric).
+// Lo volvemos a exportar desde aquí para que el código viejo siga funcionando.
+export { entregarArchivo } from '../archivos'

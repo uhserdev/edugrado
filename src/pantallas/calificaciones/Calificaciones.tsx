@@ -14,6 +14,7 @@ import Participacion from './Participacion'
 import Alertas from './Alertas'
 import Configurar from './Configurar'
 import FichaAlumno from './FichaAlumno'
+import Boletas from './Boletas'
 
 type Props = { grupoId: number; pestana: PestanaCalif; ir: (p: Pantalla) => void }
 
@@ -22,6 +23,7 @@ const pestanas: { id: PestanaCalif; texto: string }[] = [
   { id: 'promedios', texto: '📊 Promedios' },
   { id: 'participacion', texto: '🙋 Participación' },
   { id: 'alertas', texto: '🚨 Alertas' },
+  { id: 'boletas', texto: '🧾 Boletas' },
   { id: 'configurar', texto: '⚙️ Configurar' },
 ]
 
@@ -64,7 +66,7 @@ export default function Calificaciones({ grupoId, pestana, ir }: Props) {
       {volver}
       <div className="flex flex-wrap items-center gap-2 mb-3">
         <h2 className="text-lg font-semibold flex-1">Calificaciones · {calif.grupo?.nombre}</h2>
-        {pestana !== 'configurar' && datos.periodos.length > 0 && (
+        {pestana !== 'configurar' && pestana !== 'boletas' && datos.periodos.length > 0 && (
           <select
             className="border rounded-lg px-2 py-1 bg-white print:hidden"
             value={periodoId}
@@ -110,6 +112,7 @@ export default function Calificaciones({ grupoId, pestana, ir }: Props) {
           {pestana === 'promedios' && <Promedios {...props} periodoId={periodoId!} />}
           {pestana === 'participacion' && <Participacion {...props} periodoId={periodoId!} />}
           {pestana === 'alertas' && <Alertas {...props} periodoId={periodoId!} />}
+          {pestana === 'boletas' && <Boletas {...props} />}
           {pestana === 'configurar' && <Configurar datos={datos} />}
         </>
       )}

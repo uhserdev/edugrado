@@ -337,8 +337,9 @@ function BorrarTodo({ grupoId }: { grupoId: number }) {
     if (!confirm('¿Borrar TODA la configuración y calificaciones de este grupo? No se puede deshacer.')) return
     await db.transaction(
       'rw',
-      [db.configCalif, db.periodos, db.criterios, db.actividades, db.notas, db.participaciones],
+      [db.configCalif, db.periodos, db.criterios, db.actividades, db.notas, db.participaciones, db.evalRubricas],
       async () => {
+        await db.evalRubricas.where('grupoId').equals(grupoId).delete()
         await db.periodos.where('grupoId').equals(grupoId).delete()
         await db.criterios.where('grupoId').equals(grupoId).delete()
         await db.actividades.where('grupoId').equals(grupoId).delete()

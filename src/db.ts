@@ -118,6 +118,7 @@ export interface Actividad {
   nombre: string
   fecha: string
   max: number // puntaje máximo (ej. 10 o 100)
+  rubricaId?: number // Etapa 17: si tiene rúbrica, la nota se calcula con ella
 }
 
 // La calificación de UN alumno en UNA actividad.
@@ -141,6 +142,47 @@ export interface Participacion {
   valor: number // 1 o -1
 }
 
+// ── Rúbricas (Etapa 17) ───────────────────────────────────────
+
+// Un nivel de desempeño: "Excelente" (4 puntos), "Bueno" (3)…
+// El "id" es un texto corto que no cambia aunque renombres el nivel.
+export interface NivelRubrica {
+  id: string
+  nombre: string
+  puntos: number
+}
+
+// Un renglón de la rúbrica: qué se evalúa, cuánto pesa y
+// qué significa cada nivel en ese aspecto (descripciones[nivelId]).
+export interface CriterioRubrica {
+  id: string
+  nombre: string // "Contenido", "Claridad al exponer"…
+  peso: number // porcentaje dentro de la rúbrica
+  descripciones: Record<string, string>
+}
+
+// Una rúbrica completa. No pertenece a un grupo: la puedes usar en todos.
+export interface Rubrica {
+  id: number
+  nombre: string
+  descripcion: string
+  niveles: NivelRubrica[] // columnas, de mejor a peor
+  criterios: CriterioRubrica[] // renglones
+  creada: string
+}
+
+// Cómo evaluaste a UN alumno en UNA actividad con rúbrica.
+// elecciones: { criterioId: nivelId }
+export interface EvalRubrica {
+  id: number
+  grupoId: number
+  actividadId: number
+  alumnoId: number
+  rubricaId: number
+  elecciones: Record<string, string>
+  comentario: string
+}
+
 // 2) Creamos la base de datos con sus "tablas"
 export const db = new Dexie('EduGradoDB') as Dexie & {
   grupos: EntityTable<Grupo, 'id'>
@@ -157,6 +199,8 @@ export const db = new Dexie('EduGradoDB') as Dexie & {
   actividades: EntityTable<Actividad, 'id'>
   notas: EntityTable<Nota, 'id'>
   participaciones: EntityTable<Participacion, 'id'>
+  rubricas: EntityTable<Rubrica, 'id'>
+  evalRubricas: EntityTable<EvalRubrica, 'id'>
 }
 
 // 3) Indicamos qué campos se pueden buscar rápido.
@@ -187,6 +231,13 @@ db.version(3).stores({
   actividades: '++id, grupoId, periodoId, criterioId',
   notas: '++id, grupoId, actividadId, [actividadId+alumnoId], alumnoId',
   participaciones: '++id, grupoId, periodoId, alumnoId',
+})
+
+// Versión 4 (Etapa 17): rúbricas. "rubricaId" en actividades no necesita
+// índice (no buscamos por él), así que la tabla de actividades no cambia.
+db.version(4).stores({
+  rubricas: '++id, nombre',
+  evalRubricas: '++id, grupoId, actividadId, alumnoId, rubricaId, [actividadId+alumnoId]',
 })
 
 // Fecha de hoy en formato AAAA-MM-DD (hora local)

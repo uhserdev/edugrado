@@ -109,9 +109,10 @@ export async function crearConfiguracion(
 
 // Borrar un periodo también borra sus actividades, notas y participaciones
 export async function borrarPeriodo(p: Periodo) {
-  await db.transaction('rw', db.periodos, db.actividades, db.notas, db.participaciones, async () => {
+  await db.transaction('rw', [db.periodos, db.actividades, db.notas, db.participaciones, db.evalRubricas], async () => {
     const acts = await db.actividades.where('periodoId').equals(p.id).primaryKeys()
     await db.notas.where('actividadId').anyOf(acts).delete()
+    await db.evalRubricas.where('actividadId').anyOf(acts).delete()
     await db.actividades.bulkDelete(acts)
     await db.participaciones.where('periodoId').equals(p.id).delete()
     await db.periodos.delete(p.id)
@@ -119,17 +120,19 @@ export async function borrarPeriodo(p: Periodo) {
 }
 
 export async function borrarCriterio(c: Criterio) {
-  await db.transaction('rw', db.criterios, db.actividades, db.notas, async () => {
+  await db.transaction('rw', [db.criterios, db.actividades, db.notas, db.evalRubricas], async () => {
     const acts = await db.actividades.where('criterioId').equals(c.id).primaryKeys()
     await db.notas.where('actividadId').anyOf(acts).delete()
+    await db.evalRubricas.where('actividadId').anyOf(acts).delete()
     await db.actividades.bulkDelete(acts)
     await db.criterios.delete(c.id)
   })
 }
 
 export async function borrarActividad(id: number) {
-  await db.transaction('rw', db.actividades, db.notas, async () => {
+  await db.transaction('rw', db.actividades, db.notas, db.evalRubricas, async () => {
     await db.notas.where('actividadId').equals(id).delete()
+    await db.evalRubricas.where('actividadId').equals(id).delete() // etapa 17
     await db.actividades.delete(id)
   })
 }
