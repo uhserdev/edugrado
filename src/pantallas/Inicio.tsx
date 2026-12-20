@@ -1,0 +1,297 @@
+// ─────────────────────────────────────────────────────────────
+// Inicio.tsx — Panel "Hoy" (etapa 21). Lo primero que ves al abrir
+// la app: tus clases de hoy, a qué grupos te falta pasar lista,
+// tus recordatorios y qué alumnos necesitan atención.
+// Solo LEE datos: no guarda nada nuevo (salvo palomear un recordatorio).
+// ─────────────────────────────────────────────────────────────
+import { useEffect, useState } from 'react'
+import { useLiveQuery } from 'dexie-react-hooks'
+import { db, hoy, horaActual, type Recordatorio } from '../db'
+import type { Pantalla } from '../App'
+import {
+  alertasPorGrupo,
+  clasesDeHoy,
+  listasPendientes,
+  proximaClase,
+  resumenRecordatorios,
+  saludo,
+  type AlertasGrupo,
+  type EstadoClase,
+} from '../inicio/resumen'
+
+type Props = { ir: (p: Pantalla) => void }
+
+// Reloj que avanza solo cada minuto (para "AHORA" y el saludo)
+function useReloj() {
+  const [ahora, setAhora] = useState(() => ({ fecha: hoy(), hora: horaActual(), dia: new Date().getDay() }))
+  useEffect(() => {
+    const t = setInterval(() => setAhora({ fecha: hoy(), hora: horaActual(), dia: new Date().getDay() }), 60_000)
+    return () => clearInterval(t)
+  }, [])
+  return ahora
+}
+
+const etiqueta: Record<EstadoClase, { texto: string; clase: string } | null> = {
+  ahora: { texto: 'AHORA', clase: 'bg-green-600 text-white' },
+  siguiente: { texto: 'SIGUE', clase: 'bg-blue-100 text-blue-800' },
+  terminada: null,
+  despues: null,
+}
+
+// Una tarjeta blanca con título (cada sección del panel)
+function Tarjeta({ titulo, accion, children }: { titulo: string; accion?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <section className="bg-white rounded-xl shadow p-4">
+      <div className="flex items-center mb-3">
+        <h3 className="font-semibold flex-1">{titulo}</h3>
+        {accion}
+      </div>
+      {children}
+    </section>
+  )
+}
+
+export default function Inicio({ ir }: Props) {
+  const reloj = useReloj()
+
+  const clases = useLiveQuery(() => db.clases.toArray())
+  const grupos = useLiveQuery(() => db.grupos.orderBy('nombre').toArray())
+  const recordatorios = useLiveQuery(() => db.recordatorios.toArray())
+  // Ids de los grupos que ya tienen al menos una asistencia HOY
+  const conLista = useLiveQuery(
+    async () => new Set((await db.asistencias.where('fecha').equals(reloj.fecha).toArray()).map((a) => a.grupoId)),
+    [reloj.fecha],
+  )
+  // Alertas de calificaciones de TODOS los grupos que ya configuraste
+  const alertas = useLiveQuery(async () => {
+    const lista: AlertasGrupo[] = []
+    const configs = await db.configCalif.toArray()
+    for (const cfg of configs) {
+      const g = cfg.grupoId
+      const [grupo, alumnos, periodos, criterios, actividades, notas, asistencias, participaciones] = await Promise.all([
+        db.grupos.get(g),
+        db.alumnos.where('grupoId').equals(g).toArray(),
+        db.periodos.where('grupoId').equals(g).sortBy('orden'),
+        db.criterios.where('grupoId').equals(g).sortBy('orden'),
+        db.actividades.where('grupoId').equals(g).sortBy('fecha'),
+        db.notas.where('grupoId').equals(g).toArray(),
+        db.asistencias.where('grupoId').equals(g).toArray(),
+        db.participaciones.where('grupoId').equals(g).toArray(),
+      ])
+      if (!grupo || alumnos.length === 0 || periodos.length === 0) continue
+      const r = alertasPorGrupo(grupo, alumnos, {
+        cfg, periodos, criterios, actividades, notas, asistencias, participaciones,
+      })
+      if (r) lista.push(r)
+    }
+    return lista.sort((a, b) => b.altas - a.altas || b.medias - a.medias)
+  })
+
+  if (!clases || !grupos || !recordatorios || !conLista || !alertas) return <p className="p-6">⏳ Cargando…</p>
+
+  // Primera vez: aún no hay nada capturado
+  if (grupos.length === 0 && clases.length === 0)
+    return (
+      <div className="bg-white rounded-xl shadow p-6 text-center space-y-3">
+        <div className="text-4xl">👋</div>
+        <h2 className="text-lg font-semibold">¡Bienvenido a EduGrado!</h2>
+        <p className="text-slate-600">Aquí verás el resumen de tu día. Para empezar, crea tus grupos y tu horario.</p>
+        <div className="flex flex-wrap gap-2 justify-center">
+          <button className="bg-blue-600 text-white rounded-lg px-4 py-2" onClick={() => ir({ tipo: 'grupos' })}>
+            👥 Crear un grupo
+          </button>
+          <button className="border rounded-lg px-4 py-2" onClick={() => ir({ tipo: 'agenda', pestana: 'horario' })}>
+            🗓️ Armar mi horario
+          </button>
+        </div>
+      </div>
+    )
+
+  const hoyClases = clasesDeHoy(clases, reloj.dia, reloj.hora, conLista)
+  const pendientes = listasPendientes(hoyClases, grupos)
+  const proxima = hoyClases.length === 0 ? proximaClase(clases, reloj.dia) : null
+  const recs = resumenRecordatorios(recordatorios, reloj.fecha)
+  const nombreGrupo = (id?: number) => grupos.find((g) => g.id === id)?.nombre
+  const fechaLarga = new Date(reloj.fecha + 'T12:00').toLocaleDateString('es', {
+    weekday: 'long', day: 'numeric', month: 'long',
+  })
+
+  // Una línea de recordatorio con su casilla para palomearlo
+  const filaRec = (r: Recordatorio, mostrarFecha: boolean) => (
+    <li key={r.id} className="flex items-center gap-3 py-1">
+      <input
+        type="checkbox"
+        aria-label={`Hecho: ${r.texto}`}
+        className="w-5 h-5 accent-green-600"
+        checked={false}
+        onChange={() => db.recordatorios.update(r.id, { hecho: 1 })}
+      />
+      <span className="flex-1">{r.texto}</span>
+      <span className="text-xs text-slate-500 text-right">
+        {mostrarFecha &&
+          new Date(r.fecha + 'T12:00').toLocaleDateString('es', { weekday: 'short', day: 'numeric', month: 'short' })}
+        {mostrarFecha && r.hora && ' · '}
+        {r.hora}
+      </span>
+    </li>
+  )
+  const totalRecs = recs.atrasados.length + recs.hoy.length + recs.proximos.length
+
+  return (
+    <div className="space-y-4">
+      <div>
+        <h2 className="text-2xl font-bold">{saludo(reloj.hora)} 👋</h2>
+        <p className="text-slate-500 first-letter:uppercase">{fechaLarga}</p>
+      </div>
+
+      {/* Avisos rápidos arriba: lo urgente primero */}
+      {pendientes.length > 0 && (
+        <div className="bg-amber-50 border border-amber-300 rounded-xl p-4">
+          <p className="font-medium text-amber-900 mb-2">📋 Te falta pasar lista hoy a:</p>
+          <div className="flex flex-wrap gap-2">
+            {pendientes.map((g) => (
+              <button
+                key={g.id}
+                className="bg-green-600 text-white rounded-lg px-3 py-1 text-sm"
+                onClick={() => ir({ tipo: 'lista', grupoId: g.id })}
+              >
+                {g.nombre} →
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <Tarjeta
+        titulo="🕘 Tus clases de hoy"
+        accion={
+          <button className="text-sm text-blue-700" onClick={() => ir({ tipo: 'agenda', pestana: 'horario' })}>
+            Ver horario
+          </button>
+        }
+      >
+        {clases.length === 0 ? (
+          <p className="text-slate-500 text-sm">
+            Aún no tienes horario.{' '}
+            <button className="text-blue-700 underline" onClick={() => ir({ tipo: 'agenda', pestana: 'horario' })}>
+              Agrega tus clases
+            </button>{' '}
+            y aquí verás cuál toca ahora.
+          </p>
+        ) : hoyClases.length === 0 ? (
+          <p className="text-slate-500 text-sm">
+            Hoy no tienes clases. 🌴
+            {proxima &&
+              ` Tu próxima clase: ${proxima.diaNombre} a las ${proxima.clase.inicio}, ${proxima.clase.titulo}.`}
+          </p>
+        ) : (
+          <ul className="space-y-2">
+            {hoyClases.map(({ clase: c, estado, listaHecha }) => {
+              const et = etiqueta[estado]
+              return (
+                <li
+                  key={c.id}
+                  className={`flex items-center gap-3 rounded-lg p-2 border-l-4 ${estado === 'terminada' ? 'opacity-50' : ''} ${estado === 'ahora' ? 'bg-green-50' : ''}`}
+                  style={{ borderColor: c.color }}
+                >
+                  <span className="text-sm text-slate-500 w-12 shrink-0 leading-tight">
+                    {c.inicio}
+                    <br />
+                    <span className="text-xs">{c.fin}</span>
+                  </span>
+                  <div className="flex-1 min-w-0">
+                    <div className="font-medium flex items-center gap-2">
+                      <span className="truncate">{c.titulo}</span>
+                      {et && <span className={`shrink-0 text-xs rounded px-1.5 py-0.5 ${et.clase}`}>{et.texto}</span>}
+                    </div>
+                    <div className="text-xs text-slate-500">
+                      {[nombreGrupo(c.grupoId), c.aula && `Aula ${c.aula}`].filter(Boolean).join(' · ')}
+                    </div>
+                  </div>
+                  {c.grupoId != null &&
+                    (listaHecha ? (
+                      <span className="text-xs text-green-700 shrink-0">✓ Lista</span>
+                    ) : (
+                      <button
+                        className="text-xs bg-green-600 text-white rounded-lg px-2 py-1 shrink-0"
+                        onClick={() => ir({ tipo: 'lista', grupoId: c.grupoId! })}
+                      >
+                        Pasar lista
+                      </button>
+                    ))}
+                </li>
+              )
+            })}
+          </ul>
+        )}
+      </Tarjeta>
+
+      <Tarjeta
+        titulo="⏰ Recordatorios"
+        accion={
+          <button className="text-sm text-blue-700" onClick={() => ir({ tipo: 'agenda', pestana: 'recordatorios' })}>
+            Ver todos
+          </button>
+        }
+      >
+        {totalRecs === 0 ? (
+          <p className="text-slate-500 text-sm">Nada pendiente para esta semana. ✨</p>
+        ) : (
+          <div className="space-y-3">
+            {recs.atrasados.length > 0 && (
+              <div>
+                <p className="text-xs font-semibold text-red-600 uppercase">Atrasados</p>
+                <ul>{recs.atrasados.map((r) => filaRec(r, true))}</ul>
+              </div>
+            )}
+            {recs.hoy.length > 0 && (
+              <div>
+                <p className="text-xs font-semibold text-blue-700 uppercase">Hoy</p>
+                <ul>{recs.hoy.map((r) => filaRec(r, false))}</ul>
+              </div>
+            )}
+            {recs.proximos.length > 0 && (
+              <div>
+                <p className="text-xs font-semibold text-slate-600 uppercase">Próximos 7 días</p>
+                <ul>{recs.proximos.map((r) => filaRec(r, true))}</ul>
+              </div>
+            )}
+          </div>
+        )}
+      </Tarjeta>
+
+      <Tarjeta titulo="🚨 Alumnos que necesitan atención">
+        {alertas.length === 0 ? (
+          <p className="text-slate-500 text-sm">
+            Ningún alumno tiene alertas. 🎉 (Se revisan los grupos donde ya configuraste calificaciones.)
+          </p>
+        ) : (
+          <ul className="space-y-2">
+            {alertas.map((a) => (
+              <li key={a.grupo.id}>
+                <button
+                  className={`w-full text-left rounded-lg p-3 border-l-4 bg-slate-50 ${a.altas > 0 ? 'border-red-500' : 'border-amber-400'}`}
+                  onClick={() => ir({ tipo: 'calif', grupoId: a.grupo.id, pestana: 'alertas' })}
+                >
+                  <div className="flex items-center gap-2">
+                    <span className="font-medium flex-1">{a.grupo.nombre}</span>
+                    {a.altas > 0 && (
+                      <span className="text-xs rounded-full px-2 py-0.5 bg-red-100 text-red-800">{a.altas} urgente(s)</span>
+                    )}
+                    {a.medias > 0 && (
+                      <span className="text-xs rounded-full px-2 py-0.5 bg-amber-100 text-amber-800">{a.medias} en observación</span>
+                    )}
+                  </div>
+                  <div className="text-xs text-slate-500 mt-1">
+                    {a.nombres.join(', ')}
+                    {a.altas + a.medias > a.nombres.length && ` y ${a.altas + a.medias - a.nombres.length} más`}
+                  </div>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Tarjeta>
+    </div>
+  )
+}

@@ -4,6 +4,7 @@
 // en qué pantalla estamos y qué grupo está abierto.
 // ─────────────────────────────────────────────────────────────
 import { lazy, Suspense, useState } from 'react'
+import Inicio from './pantallas/Inicio'
 import Grupos from './pantallas/Grupos'
 import Alumnos from './pantallas/Alumnos'
 import PasarLista from './pantallas/PasarLista'
@@ -22,6 +23,7 @@ export type PestanaAgenda = 'horario' | 'recordatorios' | 'pdf'
 export type PestanaCalif = 'captura' | 'promedios' | 'participacion' | 'alertas' | 'boletas' | 'configurar'
 
 export type Pantalla =
+  | { tipo: 'inicio' } // panel "Hoy" con el resumen del día (etapa 21)
   | { tipo: 'grupos' }
   | { tipo: 'alumnos'; grupoId: number }
   | { tipo: 'lista'; grupoId: number }
@@ -33,7 +35,7 @@ export type Pantalla =
   | { tipo: 'cuenta' } // inicio de sesión y sincronización (etapa 18)
 
 export default function App() {
-  const [pantalla, setPantalla] = useState<Pantalla>({ tipo: 'grupos' })
+  const [pantalla, setPantalla] = useState<Pantalla>({ tipo: 'inicio' }) // la app abre en el panel "Hoy"
 
   // Revisa cada minuto si hay recordatorios que avisar
   useAvisos()
@@ -56,6 +58,7 @@ export default function App() {
   const enAgenda = pantalla.tipo === 'agenda'
   const enRubricas = pantalla.tipo === 'rubricas'
   const enCuenta = pantalla.tipo === 'cuenta'
+  const enInicio = pantalla.tipo === 'inicio'
   const iconoNube = { 'sin-config': '☁️', 'sin-sesion': '☁️', listo: '✅', sincronizando: '🔄', elegir: '❓', error: '⚠️' }[nube.fase]
   const ancha = enAgenda || enRubricas || pantalla.tipo === 'calif' || pantalla.tipo === 'asistencia' // pantallas con tablas grandes
   const pestanaBtn = (activa: boolean) =>
@@ -66,12 +69,15 @@ export default function App() {
       <header className="print:hidden bg-blue-600 text-white p-4 shadow flex items-center gap-2">
         <h1
           className="text-xl font-bold cursor-pointer flex-1"
-          onClick={() => setPantalla({ tipo: 'grupos' })}
+          onClick={() => setPantalla({ tipo: 'inicio' })}
         >
           📘 EduGrado
         </h1>
         {/* En teléfono solo se ve el emoji; desde tablet, también el texto */}
-        <button aria-label="Grupos" className={pestanaBtn(!enAgenda && !enRubricas && !enCuenta)} onClick={() => setPantalla({ tipo: 'grupos' })}>
+        <button aria-label="Hoy" className={pestanaBtn(enInicio)} onClick={() => setPantalla({ tipo: 'inicio' })}>
+          🏠<span className="hidden sm:inline"> Hoy</span>
+        </button>
+        <button aria-label="Grupos" className={pestanaBtn(!enInicio && !enAgenda && !enRubricas && !enCuenta)} onClick={() => setPantalla({ tipo: 'grupos' })}>
           👥<span className="hidden sm:inline"> Grupos</span>
         </button>
         <button
@@ -90,6 +96,7 @@ export default function App() {
       </header>
 
       <main className={`${ancha ? 'max-w-6xl' : 'max-w-2xl'} mx-auto p-4 print:p-0`}>
+        {pantalla.tipo === 'inicio' && <Inicio ir={setPantalla} />}
         {pantalla.tipo === 'grupos' && <Grupos ir={setPantalla} />}
         {pantalla.tipo === 'alumnos' && (
           <Alumnos grupoId={pantalla.grupoId} ir={setPantalla} />
