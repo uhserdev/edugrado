@@ -216,6 +216,49 @@ export interface Planeacion {
   impartida: 0 | 1 // 1 = ya diste esta clase
 }
 
+// ── Avisos para padres (Etapa 23) ─────────────────────────────
+
+// Un padre, madre o tutor de un alumno
+export interface Tutor {
+  nombre: string // "Laura Pérez"
+  parentesco: string // "Mamá", "Papá", "Abuela", "Tutor"…
+  telefono: string // como lo escribas: "55 1234 5678"
+  correo: string
+}
+
+// Los datos de contacto de UN alumno (hasta 2 tutores).
+// La llave es el propio alumno: cada alumno tiene una sola ficha.
+export interface Contacto {
+  alumnoId: number
+  grupoId: number
+  tutores: Tutor[]
+}
+
+// Cómo se mandó (o se entregó) un aviso
+export type MedioAviso = 'whatsapp' | 'correo' | 'impreso' | 'copiado'
+
+// Un aviso enviado: queda en el historial del alumno
+export interface Aviso {
+  id: number
+  grupoId: number
+  alumnoId: number
+  fecha: string // "2026-12-21"
+  hora: string // "08:15"
+  tipo: string // la plantilla que se usó ("faltas", "junta"…)
+  asunto: string
+  texto: string // el mensaje tal como salió
+  medio: MedioAviso
+  para: string // a quién: "Laura Pérez (Mamá)"
+}
+
+// Una plantilla de aviso que escribiste tú (las de fábrica viven en el código)
+export interface PlantillaAviso {
+  id: number
+  nombre: string
+  asunto: string
+  texto: string
+}
+
 // ── Nube (Etapa 18) ───────────────────────────────────────────
 
 // Un registro que borraste y que todavía hay que avisar a la nube.
@@ -246,6 +289,9 @@ export const db = new Dexie('EduGradoDB') as Dexie & {
   evalRubricas: EntityTable<EvalRubrica, 'id'>
   borrados: Table<Borrado, [string, string]>
   planeaciones: EntityTable<Planeacion, 'id'>
+  contactos: EntityTable<Contacto, 'alumnoId'>
+  avisos: EntityTable<Aviso, 'id'>
+  plantillasAviso: EntityTable<PlantillaAviso, 'id'>
 }
 
 // 3) Indicamos qué campos se pueden buscar rápido.
@@ -319,6 +365,16 @@ db.version(6)
 // Buscamos por fecha (la semana) y por grupo.
 db.version(7).stores({
   planeaciones: '++id, fecha, grupoId',
+})
+
+// Versión 8 (Etapa 23): avisos para padres. Tres tablas nuevas:
+//   • contactos: los tutores de cada alumno (llave = alumnoId)
+//   • avisos: el historial de lo que mandaste
+//   • plantillasAviso: tus plantillas propias
+db.version(8).stores({
+  contactos: 'alumnoId, grupoId',
+  avisos: '++id, grupoId, alumnoId, fecha',
+  plantillasAviso: '++id',
 })
 
 // Fecha de hoy en formato AAAA-MM-DD (hora local)

@@ -1,0 +1,68 @@
+// ─────────────────────────────────────────────────────────────
+// Avisos.tsx — Avisos para padres de un grupo (etapa 23).
+// Tres pestañas: ✉️ Enviar, 📇 Contactos y 🕓 Historial.
+// ─────────────────────────────────────────────────────────────
+import type { Pantalla } from '../../App'
+import { useAvisos } from '../../avisos/datos'
+import Enviar from './Enviar'
+import Contactos from './Contactos'
+import Historial from './Historial'
+
+export type PestanaAvisos = 'enviar' | 'contactos' | 'historial'
+
+const PESTANAS: { id: PestanaAvisos; texto: string }[] = [
+  { id: 'enviar', texto: '✉️ Enviar' },
+  { id: 'contactos', texto: '📇 Contactos' },
+  { id: 'historial', texto: '🕓 Historial' },
+]
+
+type Props = { grupoId: number; pestana: PestanaAvisos; ir: (p: Pantalla) => void }
+
+export default function Avisos({ grupoId, pestana, ir }: Props) {
+  const av = useAvisos(grupoId)
+
+  return (
+    <section>
+      <button className="text-blue-600 mb-2" onClick={() => ir({ tipo: 'grupos' })}>
+        ← Grupos
+      </button>
+      <h2 className="text-lg font-semibold mb-3">Avisos para padres · {av.grupo?.nombre}</h2>
+
+      <nav className="flex gap-1 mb-4 border-b">
+        {PESTANAS.map((p) => (
+          <button
+            key={p.id}
+            className={`px-3 py-2 text-sm font-medium -mb-px border-b-2 ${pestana === p.id ? 'border-blue-600 text-blue-700' : 'border-transparent text-slate-500'}`}
+            onClick={() => ir({ tipo: 'avisos', grupoId, pestana: p.id })}
+          >
+            {p.texto}
+            {p.id === 'historial' && av.historial.length > 0 && (
+              <span className="ml-1 text-xs bg-slate-200 rounded-full px-1.5">{av.historial.length}</span>
+            )}
+          </button>
+        ))}
+      </nav>
+
+      {av.cargando ? (
+        <p className="text-slate-500">⏳ Cargando…</p>
+      ) : av.infos.length === 0 ? (
+        <p className="text-slate-500">
+          Este grupo aún no tiene alumnos.{' '}
+          <button className="text-blue-600 underline" onClick={() => ir({ tipo: 'alumnos', grupoId })}>
+            Agrégalos aquí
+          </button>
+          .
+        </p>
+      ) : (
+        <>
+          {pestana === 'enviar' && <Enviar av={av} irContactos={() => ir({ tipo: 'avisos', grupoId, pestana: 'contactos' })} />}
+          {pestana === 'contactos' && <Contactos av={av} grupoId={grupoId} />}
+          {pestana === 'historial' && <Historial av={av} />}
+        </>
+      )}
+    </section>
+  )
+}
+
+// El tipo de lo que devuelve useAvisos, para pasarlo a las pestañas
+export type DatosAvisos = ReturnType<typeof useAvisos>

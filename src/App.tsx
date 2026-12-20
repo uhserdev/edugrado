@@ -14,6 +14,7 @@ import ReporteAsistencia from './pantallas/asistencia/ReporteAsistencia'
 import Rubricas from './pantallas/rubricas/Rubricas'
 import Cuenta from './pantallas/Cuenta'
 import EditorPlaneacion from './pantallas/planeaciones/EditorPlaneacion'
+import Avisos, { type PestanaAvisos } from './pantallas/avisos/Avisos'
 import type { Planeacion } from './db'
 import { useNube } from './nube/sync'
 import { useAvisos } from './pantallas/agenda/avisos'
@@ -35,6 +36,7 @@ export type Pantalla =
   | { tipo: 'calif'; grupoId: number; pestana: PestanaCalif }
   | { tipo: 'rubricas' } // biblioteca de rúbricas (etapa 17)
   | { tipo: 'cuenta' } // inicio de sesión y sincronización (etapa 18)
+  | { tipo: 'avisos'; grupoId: number; pestana: PestanaAvisos } // avisos para padres (etapa 23)
   // Etapa 22: una planeación. Sin id = nueva (con datos de "base").
   // "volver" = a qué pantalla regresar (la Agenda o el panel Hoy).
   | { tipo: 'planeacion'; id?: number; base?: Partial<Planeacion> & { fecha: string }; volver: Pantalla }
@@ -100,7 +102,7 @@ export default function App() {
         </button>
       </header>
 
-      <main className={`${ancha ? 'max-w-6xl' : pantalla.tipo === 'planeacion' ? 'max-w-3xl' : 'max-w-2xl'} mx-auto p-4 print:p-0`}>
+      <main className={`${ancha ? 'max-w-6xl' : pantalla.tipo === 'planeacion' || pantalla.tipo === 'avisos' ? 'max-w-3xl' : 'max-w-2xl'} mx-auto p-4 print:p-0`}>
         {pantalla.tipo === 'inicio' && <Inicio ir={setPantalla} />}
         {pantalla.tipo === 'grupos' && <Grupos ir={setPantalla} />}
         {pantalla.tipo === 'alumnos' && (
@@ -114,6 +116,9 @@ export default function App() {
         )}
         {pantalla.tipo === 'calif' && (
           <Calificaciones grupoId={pantalla.grupoId} pestana={pantalla.pestana} ir={setPantalla} />
+        )}
+        {pantalla.tipo === 'avisos' && (
+          <Avisos grupoId={pantalla.grupoId} pestana={pantalla.pestana} ir={setPantalla} />
         )}
         {pantalla.tipo === 'rubricas' && <Rubricas />}
         {pantalla.tipo === 'cuenta' && <Cuenta />}

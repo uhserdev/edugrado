@@ -64,6 +64,12 @@ export default function Grupos({ ir }: { ir: (p: Pantalla) => void }) {
             >
               Calificaciones
             </button>
+            <button
+              className="text-sm border border-orange-500 text-orange-700 rounded-lg px-3 py-1"
+              onClick={() => ir({ tipo: 'avisos', grupoId: g.id, pestana: 'enviar' })}
+            >
+              ✉️ Avisos
+            </button>
           </li>
         ))}
       </ul>

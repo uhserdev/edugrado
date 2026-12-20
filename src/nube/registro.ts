@@ -36,6 +36,9 @@ export const TABLAS_SINC = [
   'agendas',
   'anotaciones',
   'planeaciones', // etapa 22
+  'contactos', // etapa 23
+  'avisos',
+  'plantillasAviso',
 ] as const
 
 // Campos que agregamos a cada registro sincronizado
