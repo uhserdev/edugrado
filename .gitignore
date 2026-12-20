@@ -22,3 +22,9 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Carpeta temporal de Claude (se puede borrar)
+_tmp_claude/
+
+# Vercel (programa de terminal)
+.vercel

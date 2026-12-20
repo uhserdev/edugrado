@@ -11,6 +11,8 @@ import Agenda from './pantallas/agenda/Agenda'
 import Calificaciones from './pantallas/calificaciones/Calificaciones'
 import ReporteAsistencia from './pantallas/asistencia/ReporteAsistencia'
 import Rubricas from './pantallas/rubricas/Rubricas'
+import Cuenta from './pantallas/Cuenta'
+import { useNube } from './nube/sync'
 import { useAvisos } from './pantallas/agenda/avisos'
 
 // El editor de PDF se descarga solo la primera vez que se abre (carga diferida)
@@ -28,12 +30,16 @@ export type Pantalla =
   | { tipo: 'editor'; agendaId: number }
   | { tipo: 'calif'; grupoId: number; pestana: PestanaCalif }
   | { tipo: 'rubricas' } // biblioteca de rúbricas (etapa 17)
+  | { tipo: 'cuenta' } // inicio de sesión y sincronización (etapa 18)
 
 export default function App() {
   const [pantalla, setPantalla] = useState<Pantalla>({ tipo: 'grupos' })
 
   // Revisa cada minuto si hay recordatorios que avisar
   useAvisos()
+
+  // Estado de la nube, para el iconito del botón ☁️
+  const nube = useNube()
 
   // El editor de PDF ocupa toda la pantalla (sin encabezado)
   if (pantalla.tipo === 'editor') {
@@ -49,6 +55,8 @@ export default function App() {
 
   const enAgenda = pantalla.tipo === 'agenda'
   const enRubricas = pantalla.tipo === 'rubricas'
+  const enCuenta = pantalla.tipo === 'cuenta'
+  const iconoNube = { 'sin-config': '☁️', 'sin-sesion': '☁️', listo: '✅', sincronizando: '🔄', elegir: '❓', error: '⚠️' }[nube.fase]
   const ancha = enAgenda || enRubricas || pantalla.tipo === 'calif' || pantalla.tipo === 'asistencia' // pantallas con tablas grandes
   const pestanaBtn = (activa: boolean) =>
     `px-3 py-1 rounded-lg text-sm font-medium ${activa ? 'bg-white text-blue-700' : 'bg-blue-500/60'}`
@@ -63,7 +71,7 @@ export default function App() {
           📘 EduGrado
         </h1>
         {/* En teléfono solo se ve el emoji; desde tablet, también el texto */}
-        <button aria-label="Grupos" className={pestanaBtn(!enAgenda && !enRubricas)} onClick={() => setPantalla({ tipo: 'grupos' })}>
+        <button aria-label="Grupos" className={pestanaBtn(!enAgenda && !enRubricas && !enCuenta)} onClick={() => setPantalla({ tipo: 'grupos' })}>
           👥<span className="hidden sm:inline"> Grupos</span>
         </button>
         <button
@@ -75,6 +83,9 @@ export default function App() {
         </button>
         <button aria-label="Rúbricas" className={pestanaBtn(enRubricas)} onClick={() => setPantalla({ tipo: 'rubricas' })}>
           📐<span className="hidden sm:inline"> Rúbricas</span>
+        </button>
+        <button aria-label="Cuenta" className={pestanaBtn(enCuenta)} onClick={() => setPantalla({ tipo: 'cuenta' })}>
+          {iconoNube}<span className="hidden sm:inline"> Cuenta</span>
         </button>
       </header>
 
@@ -93,6 +104,7 @@ export default function App() {
           <Calificaciones grupoId={pantalla.grupoId} pestana={pantalla.pestana} ir={setPantalla} />
         )}
         {pantalla.tipo === 'rubricas' && <Rubricas />}
+        {pantalla.tipo === 'cuenta' && <Cuenta />}
         {pantalla.tipo === 'agenda' && <Agenda pestana={pantalla.pestana} ir={setPantalla} />}
       </main>
     </div>

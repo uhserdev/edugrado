@@ -1,0 +1,337 @@
+// ─────────────────────────────────────────────────────────────
+// nube/sync.ts — Sincronizar Dexie (este dispositivo) con Supabase.
+//
+// La app sigue siendo "offline-first": todo se guarda primero en
+// Dexie y la pantalla nunca espera a internet. Cada cierto tiempo
+// (y poco después de cada cambio) hacemos dos viajes:
+//   1. SUBIR: los registros con _pend = 1 y la lista de borrados.
+//   2. BAJAR: lo que cambió en la nube desde la última vez.
+// Si el mismo registro cambió en dos lugares, gana el cambio más
+// reciente (_mod mayor). A esto se le llama "gana el último".
+//
+// En la nube todo vive en UNA tabla, "registros":
+//   tabla | clave | datos (el registro en JSON) | modificado | borrado
+// ─────────────────────────────────────────────────────────────
+import { useSyncExternalStore } from 'react'
+import type { Table } from 'dexie'
+import { db } from '../db'
+import { supabase } from './cliente'
+import { TABLAS_SINC, alCambiarLocal, claveTexto, marcarNube, type Marcas } from './registro'
+
+// ── 1) El estado que ve la pantalla ───────────────────────────
+export type Fase =
+  | 'sin-config' // faltan las claves en .env.local
+  | 'sin-sesion' // configurado, pero no has entrado
+  | 'listo' // sesión abierta y todo al día
+  | 'sincronizando'
+  | 'elegir' // primera vez: hay datos aquí Y en la nube
+  | 'error'
+
+export interface EstadoNube {
+  fase: Fase
+  correo?: string
+  ultima?: number // hora de la última sincronización correcta
+  error?: string
+  conteos?: { local: number; nube: number }
+}
+
+let estado: EstadoNube = { fase: supabase ? 'sin-sesion' : 'sin-config' }
+const oyentes = new Set<() => void>()
+function cambiar(nuevo: Partial<EstadoNube>) {
+  estado = { ...estado, ...nuevo }
+  oyentes.forEach((fn) => fn())
+}
+
+// Hook de React: la pantalla se redibuja cuando cambia el estado
+export function useNube(): EstadoNube {
+  return useSyncExternalStore(
+    (fn) => {
+      oyentes.add(fn)
+      return () => oyentes.delete(fn)
+    },
+    () => estado,
+  )
+}
+
+// ── 2) Lo que recordamos entre sesiones (localStorage) ───────
+interface Memoria {
+  listo: boolean // ya se hizo la primera sincronización en este dispositivo
+  cursor: string // hasta qué momento ya bajamos cambios (hora del servidor)
+  ultima?: number
+}
+let usuarioId: string | null = null
+const claveMemoria = () => `edugrado:nube:${usuarioId}`
+function leerMemoria(): Memoria {
+  const t = localStorage.getItem(claveMemoria())
+  return t ? JSON.parse(t) : { listo: false, cursor: '1970-01-01T00:00:00Z' }
+}
+function guardarMemoria(m: Memoria) {
+  localStorage.setItem(claveMemoria(), JSON.stringify(m))
+}
+
+// ── 3) Arrancar: se llama una vez desde main.tsx ──────────────
+let temporizador: ReturnType<typeof setTimeout> | undefined
+export function iniciarNube() {
+  if (!supabase) return
+
+  supabase.auth.onAuthStateChange((_evento, sesion) => {
+    const id = sesion?.user.id ?? null
+    const correo = sesion?.user.email
+    if (id === usuarioId) return // solo se renovó la sesión
+    usuarioId = id
+    if (!id) {
+      cambiar({ fase: 'sin-sesion', correo: undefined, ultima: undefined, error: undefined })
+      return
+    }
+    cambiar({ fase: 'listo', correo, ultima: leerMemoria().ultima, error: undefined })
+    // Supabase pide no llamar a la nube dentro de este aviso: lo dejamos para "después"
+    setTimeout(() => void sincronizar(), 0)
+  })
+
+  // Pronto después de cada cambio (esperamos 4 s por si haces varios seguidos)
+  alCambiarLocal(() => {
+    clearTimeout(temporizador)
+    temporizador = setTimeout(() => void sincronizar(), 4000)
+  })
+  // Cada 2 minutos, y en cuanto vuelve el internet
+  setInterval(() => void sincronizar(), 2 * 60 * 1000)
+  window.addEventListener('online', () => void sincronizar())
+}
+
+// ── 4) Sincronizar ────────────────────────────────────────────
+let ocupado = false
+
+export async function sincronizar(): Promise<void> {
+  if (!supabase || !usuarioId || ocupado || estado.fase === 'elegir') return
+  if (!navigator.onLine) return // sin internet: no pasa nada, lo intentamos luego
+  ocupado = true
+  cambiar({ fase: 'sincronizando' })
+  try {
+    const memoria = leerMemoria()
+    if (!memoria.listo) {
+      const siguio = await primeraVez(memoria)
+      if (!siguio) return
+    }
+    await subir()
+    await bajar(memoria)
+    memoria.ultima = Date.now()
+    guardarMemoria(memoria)
+    cambiar({ fase: 'listo', ultima: memoria.ultima, error: undefined })
+  } catch (e) {
+    console.error('Sincronización:', e)
+    cambiar({ fase: 'error', error: e instanceof Error ? e.message : String(e) })
+  } finally {
+    ocupado = false
+  }
+}
+
+const tablas = () => TABLAS_SINC.map((n) => db.table(n))
+
+// Primera vez en este dispositivo con esta cuenta.
+// Devuelve false si hay que preguntarte qué datos usar.
+async function primeraVez(memoria: Memoria): Promise<boolean> {
+  const { count, error } = await supabase!
+    .from('registros')
+    .select('clave', { count: 'exact', head: true })
+    .eq('borrado', false)
+  if (error) throw error
+  const nube = count ?? 0
+  let local = 0
+  for (const t of tablas()) local += await t.count()
+
+  if (nube > 0 && local > 0) {
+    cambiar({ fase: 'elegir', conteos: { local, nube } })
+    return false
+  }
+  if (local > 0) await marcarTodoPendiente(Date.now()) // nube vacía: subimos lo de aquí
+  // (si aquí no hay nada, bajar() trae todo desde el principio)
+  memoria.listo = true
+  guardarMemoria(memoria)
+  return true
+}
+
+// Tu respuesta a la pregunta de la primera vez
+export async function elegir(opcion: 'nube' | 'dispositivo') {
+  if (!supabase || !usuarioId) return
+  ocupado = true
+  cambiar({ fase: 'sincronizando', conteos: undefined })
+  try {
+    const memoria = leerMemoria()
+    if (opcion === 'nube') {
+      // Vaciamos este dispositivo (sin anotar borrados) y bajamos todo
+      await db.transaction('rw', [...tablas(), db.borrados], (tx) => {
+        marcarNube(tx)
+        return Promise.all([...tablas(), db.borrados].map((t) => t.clear()))
+      })
+      memoria.cursor = '1970-01-01T00:00:00Z'
+    } else {
+      // Marcamos todo lo de la nube como borrado y subimos lo de aquí (más reciente)
+      const ahora = Date.now()
+      const { error } = await supabase
+        .from('registros')
+        .update({ borrado: true, datos: null, modificado: ahora })
+        .eq('user_id', usuarioId)
+      if (error) throw error
+      await marcarTodoPendiente(ahora + 1)
+    }
+    memoria.listo = true
+    guardarMemoria(memoria)
+  } catch (e) {
+    cambiar({ fase: 'error', error: e instanceof Error ? e.message : String(e) })
+    return
+  } finally {
+    ocupado = false
+  }
+  cambiar({ fase: 'listo' })
+  await sincronizar()
+}
+
+async function marcarTodoPendiente(mod: number) {
+  await db.transaction('rw', tablas(), async (tx) => {
+    marcarNube(tx) // que los hooks no pongan otra hora
+    for (const t of tablas()) await t.toCollection().modify({ _mod: mod, _pend: 1 })
+  })
+}
+
+// Partir una lista en pedazos (la nube acepta envíos de tamaño razonable)
+function enPedazos<T>(lista: T[], tam = 500): T[][] {
+  const r: T[][] = []
+  for (let i = 0; i < lista.length; i += tam) r.push(lista.slice(i, i + tam))
+  return r
+}
+
+type Fila = Record<string, unknown> & Marcas
+
+// SUBIR: primero los borrados, luego lo nuevo o cambiado
+async function subir() {
+  const borrados = await db.borrados.toArray()
+  for (const pedazo of enPedazos(borrados)) {
+    const { error } = await supabase!.from('registros').upsert(
+      pedazo.map((b) => ({
+        user_id: usuarioId,
+        tabla: b.tabla,
+        clave: b.clave,
+        datos: null,
+        modificado: b.mod,
+        borrado: true,
+      })),
+    )
+    if (error) throw error
+    // Quitamos de la lista solo los que no volvieron a cambiar mientras subían
+    await db.transaction('rw', db.borrados, async () => {
+      for (const b of pedazo) {
+        const ahora = await db.borrados.get([b.tabla, b.clave])
+        if (ahora?.mod === b.mod) await db.borrados.delete([b.tabla, b.clave])
+      }
+    })
+  }
+
+  for (const nombre of TABLAS_SINC) {
+    const t: Table<Fila> = db.table(nombre)
+    const pendientes = await t.filter((f) => f._pend === 1).toArray()
+    for (const pedazo of enPedazos(pendientes)) {
+      const { error } = await supabase!.from('registros').upsert(
+        pedazo.map((f) => {
+          const { _mod, _pend, ...datos } = f
+          return {
+            user_id: usuarioId,
+            tabla: nombre,
+            clave: claveTexto(t, f),
+            datos,
+            modificado: _mod ?? 0,
+            borrado: false,
+          }
+        }),
+      )
+      if (error) throw error
+      // Ya está en la nube: _pend = 0 (si no cambió mientras subía)
+      await db.transaction('rw', t, async (tx) => {
+        marcarNube(tx)
+        for (const f of pedazo) {
+          const llave = f[t.schema.primKey.keyPath as string] as number
+          const ahora = await t.get(llave)
+          if (ahora && ahora._mod === f._mod) await t.update(llave, { _pend: 0 })
+        }
+      })
+    }
+  }
+}
+
+interface Registro {
+  tabla: string
+  clave: string
+  datos: Record<string, unknown> | null
+  modificado: number
+  borrado: boolean
+  subido: string
+}
+
+// BAJAR: lo que cambió en la nube desde el "cursor"
+async function bajar(memoria: Memoria) {
+  // Volvemos a pedir 2 minutos de más por si algo llegó tarde (repetirlo no hace daño)
+  const desde = new Date(new Date(memoria.cursor).getTime() - 2 * 60 * 1000).toISOString()
+  const TAM = 1000 // Supabase entrega hasta 1000 filas por consulta
+  let cursor = memoria.cursor
+  for (let inicio = 0; ; inicio += TAM) {
+    const { data, error } = await supabase!
+      .from('registros')
+      .select('tabla, clave, datos, modificado, borrado, subido')
+      .gt('subido', desde)
+      .order('subido')
+      .order('tabla')
+      .order('clave')
+      .range(inicio, inicio + TAM - 1)
+    if (error) throw error
+    const filas = (data ?? []) as Registro[]
+    await aplicar(filas)
+    for (const f of filas) if (f.subido > cursor) cursor = f.subido
+    if (filas.length < TAM) break
+  }
+  memoria.cursor = cursor
+}
+
+// Guardar en Dexie lo que bajó, respetando "gana el último"
+async function aplicar(filas: Registro[]) {
+  if (filas.length === 0) return
+  const conocidas = new Set<string>(TABLAS_SINC)
+  await db.transaction('rw', [...tablas(), db.borrados], async (tx) => {
+    marcarNube(tx)
+    for (const r of filas) {
+      if (!conocidas.has(r.tabla)) continue // tabla de una versión más nueva de la app
+      const t: Table<Fila> = db.table(r.tabla)
+      const llave = JSON.parse(r.clave)
+      const local = await t.get(llave)
+      if (local && (local._mod ?? 0) > r.modificado) continue // lo de aquí es más nuevo
+      const borradoAqui = await db.borrados.get([r.tabla, r.clave])
+      if (borradoAqui && borradoAqui.mod > r.modificado) continue // lo borraste después
+
+      if (r.borrado) {
+        if (local) await t.delete(llave)
+      } else if (r.datos) {
+        await t.put({ ...r.datos, _mod: r.modificado, _pend: 0 })
+      }
+    }
+  })
+}
+
+// Entrar, crear cuenta y salir
+export async function entrar(correo: string, clave: string) {
+  const { error } = await supabase!.auth.signInWithPassword({ email: correo, password: clave })
+  if (error) throw error
+}
+
+// Devuelve true si Supabase pide confirmar el correo antes de entrar
+export async function crearCuenta(correo: string, clave: string): Promise<boolean> {
+  const { data, error } = await supabase!.auth.signUp({
+    email: correo,
+    password: clave,
+    options: { emailRedirectTo: window.location.origin },
+  })
+  if (error) throw error
+  return !data.session
+}
+
+// Tus datos se quedan en este dispositivo; solo se deja de sincronizar
+export async function salir() {
+  await supabase!.auth.signOut()
+}

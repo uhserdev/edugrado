@@ -183,6 +183,16 @@ export interface EvalRubrica {
   comentario: string
 }
 
+// ── Nube (Etapa 18) ───────────────────────────────────────────
+
+// Un registro que borraste y que todavía hay que avisar a la nube.
+// "clave" es la llave del registro escrita como texto (ej. "15").
+export interface Borrado {
+  tabla: string
+  clave: string
+  mod: number // cuándo lo borraste (milisegundos)
+}
+
 // 2) Creamos la base de datos con sus "tablas"
 export const db = new Dexie('EduGradoDB') as Dexie & {
   grupos: EntityTable<Grupo, 'id'>
@@ -201,6 +211,7 @@ export const db = new Dexie('EduGradoDB') as Dexie & {
   participaciones: EntityTable<Participacion, 'id'>
   rubricas: EntityTable<Rubrica, 'id'>
   evalRubricas: EntityTable<EvalRubrica, 'id'>
+  borrados: Table<Borrado, [string, string]>
 }
 
 // 3) Indicamos qué campos se pueden buscar rápido.
@@ -238,6 +249,12 @@ db.version(3).stores({
 db.version(4).stores({
   rubricas: '++id, nombre',
   evalRubricas: '++id, grupoId, actividadId, alumnoId, rubricaId, [actividadId+alumnoId]',
+})
+
+// Versión 5 (Etapa 18): la "lista de borrados" para la sincronización.
+// Las demás tablas no cambian: los campos nuevos _mod y _pend no llevan índice.
+db.version(5).stores({
+  borrados: '[tabla+clave]',
 })
 
 // Fecha de hoy en formato AAAA-MM-DD (hora local)
