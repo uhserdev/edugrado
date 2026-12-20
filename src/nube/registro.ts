@@ -35,6 +35,7 @@ export const TABLAS_SINC = [
   'evalRubricas',
   'agendas',
   'anotaciones',
+  'planeaciones', // etapa 22
 ] as const
 
 // Campos que agregamos a cada registro sincronizado

@@ -13,13 +13,15 @@ import Calificaciones from './pantallas/calificaciones/Calificaciones'
 import ReporteAsistencia from './pantallas/asistencia/ReporteAsistencia'
 import Rubricas from './pantallas/rubricas/Rubricas'
 import Cuenta from './pantallas/Cuenta'
+import EditorPlaneacion from './pantallas/planeaciones/EditorPlaneacion'
+import type { Planeacion } from './db'
 import { useNube } from './nube/sync'
 import { useAvisos } from './pantallas/agenda/avisos'
 
 // El editor de PDF se descarga solo la primera vez que se abre (carga diferida)
 const EditorPdf = lazy(() => import('./pantallas/agenda/EditorPdf'))
 
-export type PestanaAgenda = 'horario' | 'recordatorios' | 'pdf'
+export type PestanaAgenda = 'horario' | 'planeaciones' | 'recordatorios' | 'pdf'
 export type PestanaCalif = 'captura' | 'promedios' | 'participacion' | 'alertas' | 'boletas' | 'configurar'
 
 export type Pantalla =
@@ -33,6 +35,9 @@ export type Pantalla =
   | { tipo: 'calif'; grupoId: number; pestana: PestanaCalif }
   | { tipo: 'rubricas' } // biblioteca de rúbricas (etapa 17)
   | { tipo: 'cuenta' } // inicio de sesión y sincronización (etapa 18)
+  // Etapa 22: una planeación. Sin id = nueva (con datos de "base").
+  // "volver" = a qué pantalla regresar (la Agenda o el panel Hoy).
+  | { tipo: 'planeacion'; id?: number; base?: Partial<Planeacion> & { fecha: string }; volver: Pantalla }
 
 export default function App() {
   const [pantalla, setPantalla] = useState<Pantalla>({ tipo: 'inicio' }) // la app abre en el panel "Hoy"
@@ -55,12 +60,12 @@ export default function App() {
     )
   }
 
-  const enAgenda = pantalla.tipo === 'agenda'
+  const enAgenda = pantalla.tipo === 'agenda' || pantalla.tipo === 'planeacion'
   const enRubricas = pantalla.tipo === 'rubricas'
   const enCuenta = pantalla.tipo === 'cuenta'
   const enInicio = pantalla.tipo === 'inicio'
   const iconoNube = { 'sin-config': '☁️', 'sin-sesion': '☁️', listo: '✅', sincronizando: '🔄', elegir: '❓', error: '⚠️' }[nube.fase]
-  const ancha = enAgenda || enRubricas || pantalla.tipo === 'calif' || pantalla.tipo === 'asistencia' // pantallas con tablas grandes
+  const ancha = pantalla.tipo === 'agenda' || enRubricas || pantalla.tipo === 'calif' || pantalla.tipo === 'asistencia' // pantallas con tablas grandes
   const pestanaBtn = (activa: boolean) =>
     `px-3 py-1 rounded-lg text-sm font-medium ${activa ? 'bg-white text-blue-700' : 'bg-blue-500/60'}`
 
@@ -95,7 +100,7 @@ export default function App() {
         </button>
       </header>
 
-      <main className={`${ancha ? 'max-w-6xl' : 'max-w-2xl'} mx-auto p-4 print:p-0`}>
+      <main className={`${ancha ? 'max-w-6xl' : pantalla.tipo === 'planeacion' ? 'max-w-3xl' : 'max-w-2xl'} mx-auto p-4 print:p-0`}>
         {pantalla.tipo === 'inicio' && <Inicio ir={setPantalla} />}
         {pantalla.tipo === 'grupos' && <Grupos ir={setPantalla} />}
         {pantalla.tipo === 'alumnos' && (
@@ -113,6 +118,14 @@ export default function App() {
         {pantalla.tipo === 'rubricas' && <Rubricas />}
         {pantalla.tipo === 'cuenta' && <Cuenta />}
         {pantalla.tipo === 'agenda' && <Agenda pestana={pantalla.pestana} ir={setPantalla} />}
+        {pantalla.tipo === 'planeacion' && (
+          <EditorPlaneacion
+            id={pantalla.id}
+            base={pantalla.base}
+            salir={() => setPantalla(pantalla.volver)}
+            abrir={(id) => setPantalla({ ...pantalla, id, base: undefined })}
+          />
+        )}
       </main>
     </div>
   )

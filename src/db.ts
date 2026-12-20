@@ -190,6 +190,32 @@ export interface EvalRubrica {
   comentario: string
 }
 
+// ── Planeaciones (Etapa 22) ───────────────────────────────────
+
+// Lo que planeas para UNA clase: qué tema, cómo la vas a dar
+// (inicio, desarrollo y cierre), qué necesitas y cómo vas a evaluar.
+// Se puede ligar a una clase del horario (claseId) o ser "suelta".
+export interface Planeacion {
+  id: number
+  fecha: string // "2026-12-21"
+  claseId?: number // la clase del horario (opcional)
+  grupoId?: number
+  materia: string // "Matemáticas"
+  horaInicio?: string // "08:00" (se copia de la clase del horario)
+  horaFin?: string
+  tema: string
+  aprendizaje: string // aprendizaje esperado, contenido o PDA del programa
+  proposito: string
+  actInicio: string // actividades de inicio
+  actDesarrollo: string // … de desarrollo
+  actCierre: string // … de cierre
+  materiales: string
+  evaluacion: string // cómo vas a evaluar (evidencias, instrumento)
+  tarea: string
+  observaciones: string // después de la clase: cómo te fue
+  impartida: 0 | 1 // 1 = ya diste esta clase
+}
+
 // ── Nube (Etapa 18) ───────────────────────────────────────────
 
 // Un registro que borraste y que todavía hay que avisar a la nube.
@@ -219,6 +245,7 @@ export const db = new Dexie('EduGradoDB') as Dexie & {
   rubricas: EntityTable<Rubrica, 'id'>
   evalRubricas: EntityTable<EvalRubrica, 'id'>
   borrados: Table<Borrado, [string, string]>
+  planeaciones: EntityTable<Planeacion, 'id'>
 }
 
 // 3) Indicamos qué campos se pueden buscar rápido.
@@ -287,6 +314,12 @@ db.version(6)
       await anotaciones.bulkAdd(notas.map((n) => ({ ...n, agendaId: id, _mod: ahora, _pend: 1 })))
     }
   })
+
+// Versión 7 (Etapa 22): planeaciones de clase. Solo una tabla nueva.
+// Buscamos por fecha (la semana) y por grupo.
+db.version(7).stores({
+  planeaciones: '++id, fecha, grupoId',
+})
 
 // Fecha de hoy en formato AAAA-MM-DD (hora local)
 export function hoy(): string {

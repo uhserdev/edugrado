@@ -1,13 +1,15 @@
-// Agenda.tsx — Pantalla con 3 pestañas: horario, recordatorios y PDF.
+// Agenda.tsx — Pantalla con 4 pestañas: horario, planeaciones (etapa 22), recordatorios y PDF.
 import type { Pantalla, PestanaAgenda } from '../../App'
 import Horario from './Horario'
 import Recordatorios from './Recordatorios'
 import MisPdf from './MisPdf'
+import Planeaciones from '../planeaciones/Planeaciones'
 
 type Props = { pestana: PestanaAgenda; ir: (p: Pantalla) => void }
 
 const pestanas: { id: PestanaAgenda; texto: string }[] = [
   { id: 'horario', texto: '🕘 Horario' },
+  { id: 'planeaciones', texto: '📝 Planeaciones' }, // etapa 22
   { id: 'recordatorios', texto: '⏰ Recordatorios' },
   { id: 'pdf', texto: '📄 Mi agenda PDF' },
 ]
@@ -29,6 +31,7 @@ export default function Agenda({ pestana, ir }: Props) {
         ))}
       </nav>
       {pestana === 'horario' && <Horario ir={ir} />}
+      {pestana === 'planeaciones' && <Planeaciones ir={ir} />}
       {pestana === 'recordatorios' && <Recordatorios />}
       {pestana === 'pdf' && <MisPdf ir={ir} />}
     </section>

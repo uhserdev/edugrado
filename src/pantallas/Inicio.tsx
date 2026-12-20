@@ -18,6 +18,7 @@ import {
   type AlertasGrupo,
   type EstadoClase,
 } from '../inicio/resumen'
+import { datosDeClase, organizarDia, tituloDe } from '../planeaciones/calculo'
 
 type Props = { ir: (p: Pantalla) => void }
 
@@ -62,6 +63,8 @@ export default function Inicio({ ir }: Props) {
     async () => new Set((await db.asistencias.where('fecha').equals(reloj.fecha).toArray()).map((a) => a.grupoId)),
     [reloj.fecha],
   )
+  // Etapa 22: las planeaciones de hoy
+  const planesHoy = useLiveQuery(() => db.planeaciones.where('fecha').equals(reloj.fecha).toArray(), [reloj.fecha])
   // Alertas de calificaciones de TODOS los grupos que ya configuraste
   const alertas = useLiveQuery(async () => {
     const lista: AlertasGrupo[] = []
@@ -87,7 +90,7 @@ export default function Inicio({ ir }: Props) {
     return lista.sort((a, b) => b.altas - a.altas || b.medias - a.medias)
   })
 
-  if (!clases || !grupos || !recordatorios || !conLista || !alertas) return <p className="p-6">⏳ Cargando…</p>
+  if (!clases || !grupos || !recordatorios || !conLista || !alertas || !planesHoy) return <p className="p-6">⏳ Cargando…</p>
 
   // Primera vez: aún no hay nada capturado
   if (grupos.length === 0 && clases.length === 0)
@@ -111,6 +114,10 @@ export default function Inicio({ ir }: Props) {
   const pendientes = listasPendientes(hoyClases, grupos)
   const proxima = hoyClases.length === 0 ? proximaClase(clases, reloj.dia) : null
   const recs = resumenRecordatorios(recordatorios, reloj.fecha)
+  // Etapa 22: qué planeación le toca a cada clase de hoy (y las que no son de ninguna clase)
+  const planesDia = organizarDia(clases, planesHoy, reloj.fecha)
+  const planDeClase = new Map(planesDia.filas.map((f) => [f.clase.id, f.plan]))
+  const volverHoy: Pantalla = { tipo: 'inicio' }
   const nombreGrupo = (id?: number) => grupos.find((g) => g.id === id)?.nombre
   const fechaLarga = new Date(reloj.fecha + 'T12:00').toLocaleDateString('es', {
     weekday: 'long', day: 'numeric', month: 'long',
@@ -207,6 +214,27 @@ export default function Inicio({ ir }: Props) {
                     <div className="text-xs text-slate-500">
                       {[nombreGrupo(c.grupoId), c.aula && `Aula ${c.aula}`].filter(Boolean).join(' · ')}
                     </div>
+                    {/* Etapa 22: su planeación (o un atajo para hacerla) */}
+                    {planDeClase.get(c.id) ? (
+                      <button
+                        className="text-xs text-blue-700 truncate max-w-full text-left"
+                        onClick={() => ir({ tipo: 'planeacion', id: planDeClase.get(c.id)!.id, volver: volverHoy })}
+                      >
+                        📝 {tituloDe(planDeClase.get(c.id)!)}
+                        {planDeClase.get(c.id)!.impartida === 1 && ' ✓'}
+                      </button>
+                    ) : (
+                      estado !== 'terminada' && (
+                        <button
+                          className="text-xs text-slate-500 hover:text-blue-700"
+                          onClick={() =>
+                            ir({ tipo: 'planeacion', base: { fecha: reloj.fecha, ...datosDeClase(c) }, volver: volverHoy })
+                          }
+                        >
+                          ＋ Planear esta clase
+                        </button>
+                      )
+                    )}
                   </div>
                   {c.grupoId != null &&
                     (listaHecha ? (
@@ -223,6 +251,21 @@ export default function Inicio({ ir }: Props) {
               )
             })}
           </ul>
+        )}
+        {/* Planeaciones de hoy que no son de ninguna clase del horario */}
+        {planesDia.sueltas.length > 0 && (
+          <div className="mt-3 pt-3 border-t">
+            <p className="text-xs font-semibold text-slate-600 uppercase mb-1">Otras planeaciones de hoy</p>
+            {planesDia.sueltas.map((p) => (
+              <button
+                key={p.id}
+                className="block text-sm text-blue-700 text-left"
+                onClick={() => ir({ tipo: 'planeacion', id: p.id, volver: volverHoy })}
+              >
+                📝 {[p.horaInicio, tituloDe(p), nombreGrupo(p.grupoId)].filter(Boolean).join(' · ')}
+              </button>
+            ))}
+          </div>
         )}
       </Tarjeta>
 
