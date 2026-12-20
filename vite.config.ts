@@ -9,7 +9,10 @@ export default defineConfig({
     react(),        // entiende archivos .tsx (React)
     tailwindcss(),  // estilos con clases tipo "bg-blue-600 p-4"
     VitePWA({       // convierte la web en app instalable y offline
-      registerType: 'autoUpdate', // si subes una versión nueva, se actualiza sola
+      // Etapa 20: 'prompt' = cuando subes una versión nueva, la app NO se
+      // recarga sola: muestra el aviso "Hay una versión nueva" (AvisoVersion.tsx)
+      // y tú eliges cuándo actualizar. Así no se pierde lo que estabas escribiendo.
+      registerType: 'prompt',
       includeAssets: ['favicon.svg'],
       // Etapa 6: qué archivos se guardan para usar SIN internet.
       // Agregamos fuentes (woff2), el "motor" de PDF (mjs, wasm)

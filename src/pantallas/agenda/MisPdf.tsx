@@ -2,7 +2,8 @@
 // plantilla, abrirla para escribir encima, exportarla o borrarla.
 import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { db, hoy } from '../../db'
+import { db, hoy, type AgendaPdf } from '../../db'
+import { useNube } from '../../nube/sync'
 import type { Pantalla } from '../../App'
 import { PLANTILLAS, type TipoPlantilla } from '../../pdf/plantillas'
 
@@ -11,11 +12,26 @@ import { PLANTILLAS, type TipoPlantilla } from '../../pdf/plantillas'
 const libPdf = () => import('../../pdf/pdf')
 const libExportar = () => import('../../pdf/exportar')
 
+// Etapa 20: una etiquetita que dice si el PDF ya está respaldado en la nube
+function etiquetaNube(a: AgendaPdf): string {
+  if (!a.archivo) return '⬇️ descargando de la nube…'
+  if (a._subido && a._subido === a.archivoVer) return '☁️ en la nube'
+  return '⏫ falta subir a la nube'
+}
+
 export default function MisPdf({ ir }: { ir: (p: Pantalla) => void }) {
   const agendas = useLiveQuery(() => db.agendas.orderBy('nombre').toArray())
   const [tipo, setTipo] = useState<TipoPlantilla>('semanal')
   const [paginas, setPaginas] = useState(5)
   const [ocupado, setOcupado] = useState('')
+  const nube = useNube()
+  const conCuenta = nube.fase !== 'sin-config' && nube.fase !== 'sin-sesion'
+
+  // Etapa 20: no se puede abrir un PDF que aún no termina de descargarse
+  function abrir(a: AgendaPdf) {
+    if (!a.archivo) return alert('Este PDF todavía se está descargando de la nube. Conéctate a internet y espera un momento.')
+    ir({ tipo: 'editor', agendaId: a.id })
+  }
 
   // Pide al navegador que NO borre nuestros datos si falta espacio
   const proteger = () => navigator.storage?.persist?.()
@@ -54,6 +70,8 @@ export default function MisPdf({ ir }: { ir: (p: Pantalla) => void }) {
     try {
       const { entregarArchivo, exportarPdf } = await libExportar()
       await entregarArchivo(await exportarPdf(id), `${nombre} (anotada).pdf`)
+    } catch (err) {
+      alert('No se pudo exportar: ' + (err as Error).message)
     } finally {
       setOcupado('')
     }
@@ -111,11 +129,14 @@ export default function MisPdf({ ir }: { ir: (p: Pantalla) => void }) {
       <ul className="space-y-2">
         {agendas?.map((a) => (
           <li key={a.id} className="bg-white rounded-xl shadow p-4 flex flex-wrap items-center gap-2">
-            <button className="flex-1 text-left min-w-40" onClick={() => ir({ tipo: 'editor', agendaId: a.id })}>
+            <button className="flex-1 text-left min-w-40" onClick={() => abrir(a)}>
               <div className="font-medium">📄 {a.nombre}</div>
-              <div className="text-xs text-slate-500">{a.paginas} páginas · creada {a.creada}</div>
+              <div className="text-xs text-slate-500">
+                {a.paginas} páginas · creada {a.creada}
+                {conCuenta && ` · ${etiquetaNube(a)}`}
+              </div>
             </button>
-            <button className="text-sm bg-blue-600 text-white rounded-lg px-3 py-1" onClick={() => ir({ tipo: 'editor', agendaId: a.id })}>
+            <button className="text-sm bg-blue-600 text-white rounded-lg px-3 py-1" onClick={() => abrir(a)}>
               ✏️ Abrir
             </button>
             <button className="text-sm border rounded-lg px-3 py-1" onClick={() => exportar(a.id, a.nombre)}>⬇️ Exportar</button>

@@ -329,10 +329,17 @@ export default function EditorPdf({ agendaId, salir }: Props) {
     ;(async () => {
       const a = await db.agendas.get(agendaId)
       if (!a || !vivo) return
-      agenda.current = a
+      const archivo = a.archivo
+      if (!archivo) {
+        // Etapa 20: en un aparato nuevo el PDF puede seguir descargándose
+        alert('Este PDF todavía se está descargando de la nube. Conéctate a internet y vuelve a intentarlo en un momento.')
+        salir()
+        return
+      }
+      agenda.current = { nombre: a.nombre, archivo }
       setNombre(a.nombre)
       await cargarFuentes()
-      const doc = await abrirPdf(a.archivo)
+      const doc = await abrirPdf(archivo)
       if (!vivo) return doc.loadingTask.destroy()
       docRef.current?.loadingTask.destroy()
       docRef.current = doc
@@ -342,6 +349,7 @@ export default function EditorPdf({ agendaId, salir }: Props) {
     return () => {
       vivo = false
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- "salir" no cambia
   }, [agendaId])
 
   // ── 3) Al cambiar de página: tamaño + cargar anotaciones ────

@@ -15,8 +15,10 @@
 import type { Table, Transaction } from 'dexie'
 import { db } from '../db'
 
-// Tablas que viajan a la nube. Los PDF de la agenda (agendas y
-// anotaciones) se quedan en el dispositivo: son archivos pesados.
+// Tablas que viajan a la nube.
+// Etapa 20: también "agendas" y "anotaciones". De la agenda solo viajan
+// sus datos (nombre, páginas…); el archivo PDF va aparte, a Supabase
+// Storage (ver nube/pdfs.ts).
 export const TABLAS_SINC = [
   'grupos',
   'alumnos',
@@ -31,6 +33,8 @@ export const TABLAS_SINC = [
   'participaciones',
   'rubricas',
   'evalRubricas',
+  'agendas',
+  'anotaciones',
 ] as const
 
 // Campos que agregamos a cada registro sincronizado
@@ -56,10 +60,25 @@ export function nuevoId(): number {
   return ultimoId
 }
 
-// Llave de un registro escrita como texto (para la nube)
-export function claveTexto(t: Table, fila: Record<string, unknown>): string {
-  return JSON.stringify(fila[t.schema.primKey.keyPath as string])
+// La llave de un registro. Casi siempre es "id", pero las anotaciones
+// usan una llave doble: [agendaId, pagina] (etapa 20).
+export function llaveDe(t: Table, fila: Record<string, unknown>): unknown {
+  const ruta = t.schema.primKey.keyPath
+  return Array.isArray(ruta) ? ruta.map((campo) => fila[campo]) : fila[ruta as string]
 }
+
+// Llave de un registro escrita como texto (para la nube), ej. "15" o "[15,2]"
+export function claveTexto(t: Table, fila: Record<string, unknown>): string {
+  return JSON.stringify(llaveDe(t, fila))
+}
+
+// Campos que se quedan SOLO en este aparato y nunca suben a la nube:
+// el archivo PDF (va a Storage) y los que empiezan con "_".
+export const esCampoLocal = (campo: string) => campo === 'archivo' || campo.startsWith('_')
+
+// ¿Es la actualización de la base de datos (db.version(...).upgrade)?
+// Ahí ponemos las marcas a mano, así que los hooks no deben hacer nada.
+const enActualizacion = (tx: Transaction) => tx.idbtrans?.mode === 'versionchange'
 
 // Avisar a quien escuche (la sincronización) que hubo un cambio local
 const escuchas = new Set<() => void>()
@@ -72,23 +91,32 @@ const avisar = () => escuchas.forEach((fn) => fn())
 for (const nombre of TABLAS_SINC) {
   const t = db.table(nombre)
   const idAutomatico = t.schema.primKey.auto // true si la tabla usa "++id"
+  const esAgenda = nombre === 'agendas'
 
   t.hook('creating', function (llave, fila, tx) {
-    if (deLaNube.has(tx)) return
-    fila._mod = Date.now()
+    if (deLaNube.has(tx) || enActualizacion(tx)) return
+    const ahora = Date.now()
+    fila._mod = ahora
     fila._pend = 1
     if (idAutomatico && llave === undefined) fila.id = nuevoId()
+    // Etapa 20: una agenda nueva trae su PDF → versión nueva del archivo
+    if (esAgenda && fila.archivo) fila.archivoVer = fila._tengo = ahora
     tx.on('complete', avisar)
   })
 
-  t.hook('updating', function (_cambios, _llave, _fila, tx) {
-    if (deLaNube.has(tx)) return
+  t.hook('updating', function (cambios, _llave, _fila, tx) {
+    if (deLaNube.has(tx) || enActualizacion(tx)) return
     tx.on('complete', avisar)
-    return { _mod: Date.now(), _pend: 1 } // Dexie suma esto a los cambios
+    const ahora = Date.now()
+    // Etapa 20: si cambió el PDF (agregaste o quitaste una página), su versión también
+    if (esAgenda && 'archivo' in (cambios as object)) {
+      return { _mod: ahora, _pend: 1, archivoVer: ahora, _tengo: ahora }
+    }
+    return { _mod: ahora, _pend: 1 } // Dexie suma esto a los cambios
   })
 
   t.hook('deleting', function (_llave, fila, tx) {
-    if (deLaNube.has(tx)) return
+    if (deLaNube.has(tx) || enActualizacion(tx)) return
     const clave = claveTexto(t, fila)
     const mod = Date.now()
     // Se anota cuando la transacción termina bien (si falla, no se borró nada)

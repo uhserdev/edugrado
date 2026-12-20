@@ -14,6 +14,7 @@ const NITIDEZ = 3 // la calcomanía se hace al triple de resolución
 export async function exportarPdf(agendaId: number): Promise<Blob> {
   const agenda = await db.agendas.get(agendaId)
   if (!agenda) throw new Error('No existe la agenda')
+  if (!agenda.archivo) throw new Error('El PDF todavía se está descargando de la nube')
   const doc = await PDFDocument.load(await agenda.archivo.arrayBuffer(), { ignoreEncryption: true })
   const anotaciones = await db.anotaciones.where('agendaId').equals(agendaId).toArray()
   await cargarFuentes()

@@ -113,13 +113,18 @@ export default function Cuenta() {
           Sesión abierta: <b>{nube.correo}</b>
         </p>
         <p className="text-sm">
-          {nube.fase === 'sincronizando' && '🔄 Sincronizando…'}
+          {nube.fase === 'sincronizando' && `🔄 Sincronizando… ${nube.pdf ?? ''}`}
           {nube.fase === 'listo' && `✅ Al día. Última sincronización: ${hora(nube.ultima)}`}
           {nube.fase === 'error' && `⚠️ No se pudo sincronizar: ${nube.error}`}
         </p>
+        {/* Etapa 20: los PDF fallaron, pero lo demás sí se sincronizó */}
+        {nube.errorPdf && (
+          <p className="text-sm bg-amber-50 border border-amber-200 rounded-lg p-2">⚠️ PDF de la agenda: {nube.errorPdf}</p>
+        )}
         <p className="text-xs text-slate-500">
           Se sincroniza sola cada 2 minutos, poco después de cada cambio y cuando vuelve el internet. Sin internet
-          puedes seguir trabajando: los cambios suben después. Los PDF de la agenda se quedan en este dispositivo.
+          puedes seguir trabajando: los cambios suben después. Los PDF de la agenda también se respaldan (y se
+          descargan solos en tus otros aparatos).
         </p>
         <div className="flex gap-2 pt-1">
           <button

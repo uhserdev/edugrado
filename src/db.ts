@@ -58,7 +58,14 @@ export interface AgendaPdf {
   nombre: string
   creada: string // fecha de creación
   paginas: number
-  archivo: Blob // el PDF original, guardado en el dispositivo
+  // El PDF original, guardado en el dispositivo. Etapa 20: puede faltar
+  // un momento en un aparato nuevo, mientras se descarga de la nube.
+  archivo?: Blob
+  // Etapa 20: "versión" del archivo (la hora en que cambió). Viaja a la nube.
+  archivoVer?: number
+  // Etapa 20: campos que NUNCA suben (empiezan con _ ): solo este aparato.
+  _tengo?: number // qué versión del archivo hay en ESTE dispositivo
+  _subido?: number // qué versión sabemos que ya está en la nube
 }
 
 // Lo que dibujaste/escribiste en UNA página de un PDF.
@@ -256,6 +263,30 @@ db.version(4).stores({
 db.version(5).stores({
   borrados: '[tabla+clave]',
 })
+
+// Versión 6 (Etapa 20): los PDF de la agenda ahora también viajan a la nube.
+// No cambian las tablas, pero hay que arreglar los datos que ya tenías:
+//   • Los ids viejos (1, 2, 3…) chocarían con los de tu otro aparato,
+//     así que a cada agenda le damos un id nuevo (y a sus anotaciones).
+//   • Marcamos todo como "pendiente de subir" (_pend = 1).
+// "upgrade" corre UNA sola vez por dispositivo, al abrir la app nueva.
+db.version(6)
+  .stores({})
+  .upgrade(async (tx) => {
+    const agendas = tx.table('agendas')
+    const anotaciones = tx.table('anotaciones')
+    const ahora = Date.now()
+    const base = ahora * 1000 + Math.floor(Math.random() * 500) // como nuevoId()
+    const lista: AgendaPdf[] = await agendas.toArray()
+    for (const [i, a] of lista.entries()) {
+      const id = base + i
+      const notas: Anotacion[] = await anotaciones.where('agendaId').equals(a.id).toArray()
+      await anotaciones.where('agendaId').equals(a.id).delete()
+      await agendas.delete(a.id)
+      await agendas.add({ ...a, id, archivoVer: ahora, _tengo: ahora, _mod: ahora, _pend: 1 })
+      await anotaciones.bulkAdd(notas.map((n) => ({ ...n, agendaId: id, _mod: ahora, _pend: 1 })))
+    }
+  })
 
 // Fecha de hoy en formato AAAA-MM-DD (hora local)
 export function hoy(): string {

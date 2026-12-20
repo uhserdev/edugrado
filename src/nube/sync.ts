@@ -11,12 +11,15 @@
 //
 // En la nube todo vive en UNA tabla, "registros":
 //   tabla | clave | datos (el registro en JSON) | modificado | borrado
+// Etapa 20: los archivos PDF de la agenda van aparte, a Storage
+// (nube/pdfs.ts). Aquí solo los llamamos en el momento correcto.
 // ─────────────────────────────────────────────────────────────
 import { useSyncExternalStore } from 'react'
 import type { Table } from 'dexie'
 import { db } from '../db'
 import { supabase } from './cliente'
-import { TABLAS_SINC, alCambiarLocal, claveTexto, marcarNube, type Marcas } from './registro'
+import { TABLAS_SINC, alCambiarLocal, claveTexto, esCampoLocal, llaveDe, marcarNube, type Marcas } from './registro'
+import { bajarPdfs, borrarPdfs, subirPdfs, traducirErrorPdf } from './pdfs'
 
 // ── 1) El estado que ve la pantalla ───────────────────────────
 export type Fase =
@@ -33,6 +36,8 @@ export interface EstadoNube {
   ultima?: number // hora de la última sincronización correcta
   error?: string
   conteos?: { local: number; nube: number }
+  pdf?: string // etapa 20: qué PDF se está subiendo o bajando
+  errorPdf?: string // etapa 20: si los PDF fallaron (lo demás sí se sincronizó)
 }
 
 let estado: EstadoNube = { fase: supabase ? 'sin-sesion' : 'sin-config' }
@@ -112,16 +117,33 @@ export async function sincronizar(): Promise<void> {
       const siguio = await primeraVez(memoria)
       if (!siguio) return
     }
+    // Orden importante: primero el PDF y después los datos de la agenda.
+    // Así, cuando otro aparato vea "hay versión nueva", el PDF ya estará arriba.
+    let errorPdf = await pasoPdf(() => subirPdfs(usuarioId!, (pdf) => cambiar({ pdf })))
     await subir()
     await bajar(memoria)
+    errorPdf ??= await pasoPdf(() => bajarPdfs(usuarioId!, (pdf) => cambiar({ pdf })))
     memoria.ultima = Date.now()
     guardarMemoria(memoria)
-    cambiar({ fase: 'listo', ultima: memoria.ultima, error: undefined })
+    cambiar({ fase: 'listo', ultima: memoria.ultima, error: undefined, pdf: undefined, errorPdf })
   } catch (e) {
     console.error('Sincronización:', e)
-    cambiar({ fase: 'error', error: e instanceof Error ? e.message : String(e) })
+    cambiar({ fase: 'error', error: e instanceof Error ? e.message : String(e), pdf: undefined })
   } finally {
     ocupado = false
+  }
+}
+
+// Si fallan los PDF (por ejemplo, aún no creas el bucket en Supabase),
+// NO detenemos todo: tus grupos, notas, etc. se sincronizan igual.
+// Devuelve el mensaje de error, o undefined si todo salió bien.
+async function pasoPdf(paso: () => Promise<void>): Promise<string | undefined> {
+  try {
+    await paso()
+    return undefined
+  } catch (e) {
+    console.error('PDF de la agenda:', e)
+    return traducirErrorPdf(e instanceof Error ? e.message : String(e))
   }
 }
 
@@ -193,11 +215,33 @@ async function marcarTodoPendiente(mod: number) {
   })
 }
 
-// Partir una lista en pedazos (la nube acepta envíos de tamaño razonable)
-function enPedazos<T>(lista: T[], tam = 500): T[][] {
+// Partir una lista en pedazos (la nube acepta envíos de tamaño razonable):
+// máximo 500 registros o ~1 MB por envío. Lo de 1 MB es por las anotaciones,
+// que pueden traer imágenes y pesar bastante (etapa 20).
+function enPedazos<T>(lista: T[], tam = 500, maxBytes = 1_000_000): T[][] {
   const r: T[][] = []
-  for (let i = 0; i < lista.length; i += tam) r.push(lista.slice(i, i + tam))
+  let actual: T[] = []
+  let bytes = 0
+  for (const x of lista) {
+    const peso = JSON.stringify(x).length
+    if (actual.length && (actual.length >= tam || bytes + peso > maxBytes)) {
+      r.push(actual)
+      actual = []
+      bytes = 0
+    }
+    actual.push(x)
+    bytes += peso
+  }
+  if (actual.length) r.push(actual)
   return r
+}
+
+// Separa un registro en: lo que sube a la nube / lo que se queda aquí
+function separar(fila: Fila) {
+  const nube: Record<string, unknown> = {}
+  const local: Record<string, unknown> = {}
+  for (const [campo, valor] of Object.entries(fila)) (esCampoLocal(campo) ? local : nube)[campo] = valor
+  return { nube, local }
 }
 
 type Fila = Record<string, unknown> & Marcas
@@ -217,6 +261,15 @@ async function subir() {
       })),
     )
     if (error) throw error
+    // Etapa 20: si borraste una agenda, también quitamos su PDF de la nube
+    const agendasBorradas = pedazo.filter((b) => b.tabla === 'agendas').map((b) => Number(JSON.parse(b.clave)))
+    if (agendasBorradas.length) {
+      try {
+        await borrarPdfs(usuarioId!, agendasBorradas)
+      } catch (e) {
+        console.warn('No se pudo borrar el PDF de la nube (no pasa nada grave):', e)
+      }
+    }
     // Quitamos de la lista solo los que no volvieron a cambiar mientras subían
     await db.transaction('rw', db.borrados, async () => {
       for (const b of pedazo) {
@@ -232,13 +285,13 @@ async function subir() {
     for (const pedazo of enPedazos(pendientes)) {
       const { error } = await supabase!.from('registros').upsert(
         pedazo.map((f) => {
-          const { _mod, _pend, ...datos } = f
+          const datos = separar(f).nube // sin _mod, _pend… ni el archivo PDF
           return {
             user_id: usuarioId,
             tabla: nombre,
             clave: claveTexto(t, f),
             datos,
-            modificado: _mod ?? 0,
+            modificado: f._mod ?? 0,
             borrado: false,
           }
         }),
@@ -248,7 +301,7 @@ async function subir() {
       await db.transaction('rw', t, async (tx) => {
         marcarNube(tx)
         for (const f of pedazo) {
-          const llave = f[t.schema.primKey.keyPath as string] as number
+          const llave = llaveDe(t, f) as number | [number, number]
           const ahora = await t.get(llave)
           if (ahora && ahora._mod === f._mod) await t.update(llave, { _pend: 0 })
         }
@@ -308,7 +361,9 @@ async function aplicar(filas: Registro[]) {
       if (r.borrado) {
         if (local) await t.delete(llave)
       } else if (r.datos) {
-        await t.put({ ...r.datos, _mod: r.modificado, _pend: 0 })
+        // Etapa 20: conservamos lo que es solo de este aparato (el PDF, _tengo…)
+        const propio = local ? separar(local).local : {}
+        await t.put({ ...r.datos, ...propio, _mod: r.modificado, _pend: 0 })
       }
     }
   })
