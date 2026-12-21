@@ -123,6 +123,9 @@ export default function Calificaciones({ grupoId, pestana, ir }: Props) {
           alumnoId={fichaDe}
           periodoId={periodoId}
           cerrar={() => setFichaDe(null)}
+          avisar={() =>
+            ir({ tipo: 'avisos', grupoId, pestana: 'enviar', alumnoId: fichaDe, volver: { tipo: 'calif', grupoId, pestana } })
+          }
         />
       )}
     </section>

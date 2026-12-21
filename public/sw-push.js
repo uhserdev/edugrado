@@ -34,7 +34,12 @@ self.addEventListener('notificationclick', (evento) => {
   evento.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((ventanas) => {
       for (const v of ventanas) {
-        if (v.url.startsWith(self.location.origin) && 'focus' in v) return v.focus()
+        if (!v.url.startsWith(self.location.origin) || !('focus' in v)) continue
+        // Etapa 26: si el aviso lleva a una pantalla (ej. "/?lista=7"),
+        // llevamos la ventana abierta ahí; si no, solo la traemos al frente.
+        if (url !== self.location.origin + '/' && 'navigate' in v)
+          return v.navigate(url).then((w) => (w || v).focus())
+        return v.focus()
       }
       return self.clients.openWindow(url)
     }),

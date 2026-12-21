@@ -16,22 +16,30 @@ const PESTANAS: { id: PestanaAvisos; texto: string }[] = [
   { id: 'historial', texto: '🕓 Historial' },
 ]
 
-type Props = { grupoId: number; pestana: PestanaAvisos; ir: (p: Pantalla) => void }
+type Props = {
+  grupoId: number
+  pestana: PestanaAvisos
+  // Etapa 26: llegar con el aviso ya preparado (desde la ficha o el panel Hoy)
+  alumnoId?: number
+  plantilla?: string
+  volver?: Pantalla
+  ir: (p: Pantalla) => void
+}
 
-export default function Avisos({ grupoId, pestana, ir }: Props) {
+export default function Avisos({ grupoId, pestana, alumnoId, plantilla, volver, ir }: Props) {
   const av = useAvisos(grupoId)
 
   return (
     <section>
-      <button className="text-blue-600 mb-2" onClick={() => ir({ tipo: 'grupos' })}>
-        ← Grupos
+      <button className="text-blue-600 mb-2" onClick={() => ir(volver ?? { tipo: 'grupos' })}>
+        {volver ? '← Volver' : '← Grupos'}
       </button>
       <div className="flex flex-wrap items-center gap-2 mb-3">
         <h2 className="text-lg font-semibold flex-1">Avisos para padres · {av.grupo?.nombre}</h2>
         {/* Compartir tus plantillas con otros docentes (etapa 25) */}
         <button
           className="text-sm border rounded-lg px-3 py-1 bg-white"
-          onClick={() => ir({ tipo: 'compartir', volver: { tipo: 'avisos', grupoId, pestana } })}
+          onClick={() => ir({ tipo: 'compartir', volver: { tipo: 'avisos', grupoId, pestana, volver } })}
         >
           📦 Compartir plantillas
         </button>
@@ -42,7 +50,7 @@ export default function Avisos({ grupoId, pestana, ir }: Props) {
           <button
             key={p.id}
             className={`px-3 py-2 text-sm font-medium -mb-px border-b-2 ${pestana === p.id ? 'border-blue-600 text-blue-700' : 'border-transparent text-slate-500'}`}
-            onClick={() => ir({ tipo: 'avisos', grupoId, pestana: p.id })}
+            onClick={() => ir({ tipo: 'avisos', grupoId, pestana: p.id, volver })}
           >
             {p.texto}
             {p.id === 'historial' && av.historial.length > 0 && (
@@ -64,7 +72,13 @@ export default function Avisos({ grupoId, pestana, ir }: Props) {
         </p>
       ) : (
         <>
-          {pestana === 'enviar' && <Enviar av={av} irContactos={() => ir({ tipo: 'avisos', grupoId, pestana: 'contactos' })} />}
+          {pestana === 'enviar' && (
+            <Enviar
+              av={av}
+              inicial={{ alumnoId, plantilla }}
+              irContactos={() => ir({ tipo: 'avisos', grupoId, pestana: 'contactos', volver })}
+            />
+          )}
           {pestana === 'contactos' && <Contactos av={av} grupoId={grupoId} />}
           {pestana === 'historial' && <Historial av={av} />}
         </>

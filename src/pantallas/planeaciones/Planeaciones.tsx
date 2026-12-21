@@ -11,6 +11,7 @@ import type { Pantalla } from '../../App'
 import { sumarDias } from '../../inicio/resumen'
 import { avance, datosDeClase, diasDeSemana, lunesDe, nombreSemana, organizarDia, tituloDe } from '../../planeaciones/calculo'
 import { descargarPlaneaciones } from '../../planeaciones/datos'
+import CopiarSemana from './CopiarSemana'
 
 type Props = { ir: (p: Pantalla) => void }
 
@@ -19,6 +20,8 @@ const COLOR_AVANCE = { vacia: 'border-slate-300', parcial: 'border-amber-400', c
 export default function Planeaciones({ ir }: Props) {
   const [lunes, setLunes] = useState(() => lunesDe(hoy()))
   const [grupoId, setGrupoId] = useState<number | undefined>()
+  const [copiando, setCopiando] = useState(false) // etapa 26: ventana "Copiar semana"
+  const [copiadas, setCopiadas] = useState<string | null>(null) // mensaje tras copiar
   const sabado = sumarDias(lunes, 5)
 
   const clases = useLiveQuery(() => db.clases.toArray())
@@ -105,10 +108,40 @@ export default function Planeaciones({ ir }: Props) {
         >
           📄 PDF de la semana
         </button>
+        <button
+          className={`${boton} disabled:opacity-50`}
+          disabled={misPlanes.length === 0}
+          title="Copiar las planeaciones de esta semana a otra"
+          onClick={() => setCopiando(true)}
+        >
+          📋 Copiar semana
+        </button>
         <button className={boton} onClick={() => ir({ tipo: 'compartir', volver })}>
           📦 Compartir
         </button>
       </div>
+
+      {copiando && (
+        <CopiarSemana
+          lunes={lunes}
+          origen={misPlanes}
+          grupo={nombreGrupo(grupoId)}
+          cerrar={() => setCopiando(false)}
+          listo={(destino) => {
+            setCopiando(false)
+            setCopiadas(`✅ Listo: copiaste la semana de ${nombreSemana(lunes)}. Ahora estás viendo la semana de destino.`)
+            setLunes(destino)
+          }}
+        />
+      )}
+      {copiadas && (
+        <p className="text-sm bg-green-50 border border-green-200 rounded-lg p-2 mb-3 flex gap-2">
+          <span className="flex-1">{copiadas}</span>
+          <button aria-label="Cerrar mensaje" onClick={() => setCopiadas(null)}>
+            ×
+          </button>
+        </p>
+      )}
 
       {totalClases > 0 && (
         <p className="text-sm text-slate-600 mb-3">

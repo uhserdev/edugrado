@@ -3,7 +3,7 @@
 // Son funciones puras: reciben datos y devuelven el resumen, sin
 // tocar la base de datos ni la pantalla. Así son fáciles de probar.
 // ─────────────────────────────────────────────────────────────
-import type { Clase, Grupo, Recordatorio } from '../db'
+import type { Alumno, Asistencia, Clase, Grupo, Recordatorio } from '../db'
 import { alertasDe, calcularGrupo, type DatosGrupo } from '../calificaciones/calculo'
 
 const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado']
@@ -63,6 +63,34 @@ export function listasPendientes(hoyClases: ClaseHoy[], grupos: Grupo[]): Grupo[
     if (c.clase.grupoId != null && !c.listaHecha && (c.estado === 'ahora' || c.estado === 'terminada'))
       ids.add(c.clase.grupoId)
   return grupos.filter((g) => ids.has(g.id))
+}
+
+// ── Faltaron hoy (etapa 26) ─────────────────────────────────
+
+export interface FaltasGrupo {
+  grupo: Grupo
+  alumnos: { alumno: Alumno; avisado: boolean }[] // avisado = ya le mandaste aviso hoy
+}
+
+// Quién tiene "ausente" hoy, agrupado por grupo (en el orden de "grupos").
+//   asistenciasHoy: las asistencias de HOY (de todos los grupos)
+//   avisadosHoy: ids de los alumnos a cuyos papás ya avisaste hoy
+export function faltasDeHoy(
+  asistenciasHoy: Asistencia[],
+  alumnos: Alumno[],
+  grupos: Grupo[],
+  avisadosHoy: Set<number>,
+): FaltasGrupo[] {
+  const ausentes = new Set(asistenciasHoy.filter((a) => a.estado === 'ausente').map((a) => a.alumnoId))
+  const resultado: FaltasGrupo[] = []
+  for (const grupo of grupos) {
+    const lista = alumnos
+      .filter((a) => a.grupoId === grupo.id && ausentes.has(a.id))
+      .sort((a, b) => a.nombre.localeCompare(b.nombre))
+      .map((alumno) => ({ alumno, avisado: avisadosHoy.has(alumno.id) }))
+    if (lista.length) resultado.push({ grupo, alumnos: lista })
+  }
+  return resultado
 }
 
 // ── Recordatorios ───────────────────────────────────────────

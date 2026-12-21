@@ -96,6 +96,21 @@ export default function Notificaciones() {
           <option value="15">15 min antes</option>
         </select>
       </label>
+      {/* Etapa 26: aviso si una clase ya empezó y no has pasado lista */}
+      <label className="flex items-center gap-2 flex-wrap">
+        📋 Si no pasé lista:
+        <select
+          className="border rounded-lg px-2 py-1"
+          value={prefs.lista_min ?? 'no'}
+          onChange={(e) => cambiar({ lista_min: e.target.value === 'no' ? null : Number(e.target.value) })}
+        >
+          <option value="no">no avisar</option>
+          <option value="5">5 min después de empezar la clase</option>
+          <option value="10">10 min después de empezar</option>
+          <option value="20">20 min después de empezar</option>
+          <option value="-1">al terminar la clase</option>
+        </select>
+      </label>
       <label className="flex items-center gap-2 flex-wrap">
         🏠 Resumen del día:
         <select
@@ -190,6 +205,8 @@ export default function Notificaciones() {
 
       <p className="text-xs text-slate-500">
         Los avisos salen de tus datos en la nube: un recordatorio creado sin internet avisa hasta que se sincroniza.
+        El de “pasar lista” solo revisa clases de tu horario ligadas a un grupo; si pasaste lista sin internet, puede
+        llegarte aunque ya la hayas pasado.
         {esIphone() && ' En iPhone, revisa que “Concentración / No molestar” no los esté ocultando.'}
       </p>
     </Caja>

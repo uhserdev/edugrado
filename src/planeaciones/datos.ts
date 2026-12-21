@@ -29,6 +29,15 @@ export async function duplicarPlaneacion(p: Planeacion, fecha: string, clase?: C
   return db.planeaciones.add(copia as Planeacion)
 }
 
+// Etapa 26: guarda de golpe las copias de una semana (ver copiarSemana
+// en calculo.ts). En una "transacción": se guardan todas o ninguna.
+export async function guardarCopias(nuevas: DatosPlaneacion[]): Promise<number> {
+  await db.transaction('rw', db.planeaciones, async () => {
+    for (const p of nuevas) await db.planeaciones.add(p as Planeacion)
+  })
+  return nuevas.length
+}
+
 export async function borrarPlaneacion(id: number) {
   await db.planeaciones.delete(id)
 }

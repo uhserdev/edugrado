@@ -10,9 +10,10 @@ import { claseEstado, textoEstado, textoNecesita } from './colores'
 import Modal from './Modal'
 import { descargarBoletas, mapaObservaciones } from '../../reportes/generar'
 
-type Props = { calif: CalifListo; alumnoId: number; periodoId?: number; cerrar: () => void }
+// Etapa 26: "avisar" abre los avisos para padres con este alumno ya elegido
+type Props = { calif: CalifListo; alumnoId: number; periodoId?: number; cerrar: () => void; avisar?: () => void }
 
-export default function FichaAlumno({ calif, alumnoId, periodoId, cerrar }: Props) {
+export default function FichaAlumno({ calif, alumnoId, periodoId, cerrar, avisar }: Props) {
   const { datos, alumnos, resultados } = calif
   const { cfg } = datos
   const alumno = alumnos.find((a) => a.id === alumnoId)
@@ -57,18 +58,25 @@ export default function FichaAlumno({ calif, alumnoId, periodoId, cerrar }: Prop
           </div>
         </div>
 
-        {/* Etapa 16: la boleta de este alumno en PDF */}
-        <button
-          className="border rounded-lg px-3 py-1 text-sm print:hidden"
-          onClick={() =>
-            descargarBoletas(calif, [alumno], {
-              conDesglose: true,
-              observaciones: mapaObservaciones(calif.grupo?.id ?? 0),
-            }).catch((e) => alert('No se pudo crear el PDF: ' + e.message))
-          }
-        >
-          📄 Boleta PDF
-        </button>
+        {/* Etapa 16: la boleta de este alumno en PDF. Etapa 26: avisar a sus papás */}
+        <div className="flex flex-wrap gap-2 print:hidden">
+          {avisar && (
+            <button className="bg-blue-600 text-white rounded-lg px-3 py-1 text-sm" onClick={avisar}>
+              ✉️ Avisar a sus papás
+            </button>
+          )}
+          <button
+            className="border rounded-lg px-3 py-1 text-sm"
+            onClick={() =>
+              descargarBoletas(calif, [alumno], {
+                conDesglose: true,
+                observaciones: mapaObservaciones(calif.grupo?.id ?? 0),
+              }).catch((e) => alert('No se pudo crear el PDF: ' + e.message))
+            }
+          >
+            📄 Boleta PDF
+          </button>
+        </div>
 
         {alertas.length > 0 && (
           <div className="flex flex-wrap gap-1">

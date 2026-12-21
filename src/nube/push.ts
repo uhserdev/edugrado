@@ -18,9 +18,13 @@ export interface Preferencias {
   recordatorios: boolean // a la hora de cada recordatorio
   clases_min: number | null // minutos antes de cada clase (null = no)
   resumen: string | null // resumen del día a esta hora, ej. "07:00" (null = no)
+  // Etapa 26: "te falta pasar lista". Minutos después de que empieza la
+  // clase; -1 = al terminar; null = no. (Opcional: las preferencias que
+  // guardaste antes de la etapa 26 no lo traen.)
+  lista_min?: number | null
 }
 
-export const PREF_INICIAL: Preferencias = { recordatorios: true, clases_min: 5, resumen: '07:00' }
+export const PREF_INICIAL: Preferencias = { recordatorios: true, clases_min: 5, resumen: '07:00', lista_min: 10 }
 
 // En localStorage guardamos las preferencias de este aparato. Si existe,
 // quiere decir "las notificaciones push están activas aquí".
@@ -121,6 +125,7 @@ async function guardar(sub: PushSubscription, prefs: Preferencias) {
     zona: Intl.DateTimeFormat().resolvedOptions().timeZone, // ej. "America/Mexico_City"
     aparato: describirAparato(),
     ...prefs,
+    lista_min: prefs.lista_min ?? null,
   })
   localStorage.setItem(LLAVE, JSON.stringify(prefs))
 }

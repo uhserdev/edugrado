@@ -19,6 +19,7 @@ import {
   telefonoInternacional,
   valoresDe,
   correoValido,
+  plantillaSugerida,
   type InfoAlumno,
 } from '../../avisos/calculo'
 import {
@@ -33,15 +34,33 @@ import { VARIABLES, type Plantilla } from '../../avisos/plantillas'
 import { fechaCorta } from '../../asistencia/calculo'
 import type { DatosAvisos } from './Avisos'
 
-type Props = { av: DatosAvisos; irContactos: () => void }
+// Etapa 26: "inicial" llega desde la ficha del alumno o el panel Hoy
+type Inicial = { alumnoId?: number; plantilla?: string }
+type Props = { av: DatosAvisos; irContactos: () => void; inicial?: Inicial }
+
+// Con qué empieza la pantalla: nada elegido, o (etapa 26) la plantilla y
+// el alumno con que llegaste. Sin plantilla, la app sugiere una.
+function arranque(av: DatosAvisos, inicial?: Inicial) {
+  const info = av.infos.find((i) => i.alumno.id === inicial?.alumnoId)
+  const id = inicial?.plantilla ?? (info ? plantillaSugerida(info) : undefined)
+  const plantilla = av.plantillas.find((p) => p.id === id) ?? null
+  if (!plantilla) return null
+  const elegidos = info
+    ? [info.alumno.id] // solo ese alumno
+    : plantilla.sugerir === 'todos'
+      ? []
+      : av.infos.filter((i) => esSugerido(i, plantilla.sugerir)).map((i) => i.alumno.id)
+  return { plantilla, elegidos: new Set(elegidos), alumno: info?.alumno.nombre }
+}
 
 const ICONO_MEDIO: Record<MedioAviso, string> = { whatsapp: '🟢', correo: '📧', impreso: '🖨️', copiado: '📋' }
 
-export default function Enviar({ av, irContactos }: Props) {
-  const [plantilla, setPlantilla] = useState<Plantilla | null>(null)
-  const [asunto, setAsunto] = useState('')
-  const [texto, setTexto] = useState('')
-  const [elegidos, setElegidos] = useState<Set<number>>(new Set())
+export default function Enviar({ av, irContactos, inicial }: Props) {
+  const [inicio] = useState(() => arranque(av, inicial)) // se calcula una sola vez
+  const [plantilla, setPlantilla] = useState<Plantilla | null>(inicio?.plantilla ?? null)
+  const [asunto, setAsunto] = useState(inicio?.plantilla.asunto ?? '')
+  const [texto, setTexto] = useState(inicio?.plantilla.texto ?? '')
+  const [elegidos, setElegidos] = useState<Set<number>>(inicio?.elegidos ?? new Set())
   const [tutorDe, setTutorDe] = useState<Map<number, number>>(new Map()) // alumnoId → cuál tutor (0 o 1)
   const [editados, setEditados] = useState<Map<number, string>>(new Map()) // mensajes que cambiaste a mano
   const [editando, setEditando] = useState<number | null>(null)
@@ -171,6 +190,22 @@ export default function Enviar({ av, irContactos }: Props) {
             Agrégalos en 📇 Contactos
           </button>{' '}
           (sin teléfono, WhatsApp te deja elegir el contacto).
+        </p>
+      )}
+
+      {/* Etapa 26: llegaste desde la ficha o el panel Hoy */}
+      {inicio && (
+        <p className="text-sm bg-blue-50 border border-blue-200 rounded-lg p-2">
+          {inicio.alumno ? (
+            <>
+              Aviso preparado para <b>{inicio.alumno}</b> con la plantilla “{inicio.plantilla.nombre}”. Puedes cambiar
+              de plantilla o agregar a más alumnos en el paso 3.
+            </>
+          ) : (
+            <>
+              Plantilla “{inicio.plantilla.nombre}” con los alumnos sugeridos ya marcados. Revisa la lista en el paso 3.
+            </>
+          )}
         </p>
       )}
 

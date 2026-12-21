@@ -121,3 +121,48 @@ export function minutos(inicio?: string, fin?: string): number | null {
 export function tituloDe(p: Pick<Planeacion, 'tema' | 'materia'>): string {
   return p.tema.trim() || p.materia.trim() || 'Planeación'
 }
+
+// ── Copiar una semana a otra (etapa 26) ─────────────────────
+
+export interface CopiaSemana {
+  nuevas: Omit<Planeacion, 'id'>[] // listas para guardar
+  yaExisten: number // las que NO se copian porque en destino ya hay una
+}
+
+// ¿Dos planeaciones del MISMO día son "la misma clase"?
+// Igual que organizarDia: primero por claseId, si no por grupo + materia.
+const mismaClase = (a: Planeacion | Omit<Planeacion, 'id'>, b: Planeacion) =>
+  a.claseId != null && b.claseId != null
+    ? a.claseId === b.claseId
+    : a.grupoId === b.grupoId && normal(a.materia) === normal(b.materia) && (a.horaInicio ?? '') === (b.horaInicio ?? '')
+
+// Prepara la copia de las planeaciones de una semana a otra.
+//   origen: planeaciones de la semana de "lunesOrigen" (ya filtradas por grupo, si quieres)
+//   enDestino: las que YA hay en la semana de "lunesDestino" (para no duplicar)
+//   clases: tu horario actual (si una clase ya no existe, la copia queda "suelta")
+// Cada copia cae el mismo día de la semana (lunes → lunes), sin marcar como
+// impartida y sin observaciones (esas son de la clase que ya diste).
+export function copiarSemana(
+  origen: Planeacion[],
+  lunesOrigen: string,
+  lunesDestino: string,
+  enDestino: Planeacion[],
+  clases: Clase[],
+): CopiaSemana {
+  const dias = Math.round((new Date(lunesDestino + 'T12:00').getTime() - new Date(lunesOrigen + 'T12:00').getTime()) / 864e5)
+  const existentes = new Set(clases.map((c) => c.id))
+  const nuevas: Omit<Planeacion, 'id'>[] = []
+  let yaExisten = 0
+  const ordenadas = [...origen].sort(
+    (a, b) => a.fecha.localeCompare(b.fecha) || (a.horaInicio ?? '99').localeCompare(b.horaInicio ?? '99'),
+  )
+  for (const p of ordenadas) {
+    const { id: _id, ...resto } = p
+    const copia: Omit<Planeacion, 'id'> = { ...resto, fecha: sumarDias(p.fecha, dias), impartida: 0, observaciones: '' }
+    if (copia.claseId != null && !existentes.has(copia.claseId)) delete copia.claseId // la clase ya no existe
+    const choca = enDestino.some((d) => d.fecha === copia.fecha && mismaClase(copia, d))
+    if (choca) yaExisten++
+    else nuevas.push(copia)
+  }
+  return { nuevas, yaExisten }
+}

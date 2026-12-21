@@ -37,14 +37,27 @@ export type Pantalla =
   | { tipo: 'calif'; grupoId: number; pestana: PestanaCalif }
   | { tipo: 'rubricas' } // biblioteca de rúbricas (etapa 17)
   | { tipo: 'cuenta' } // inicio de sesión y sincronización (etapa 18)
-  | { tipo: 'avisos'; grupoId: number; pestana: PestanaAvisos } // avisos para padres (etapa 23)
+  // Avisos para padres (etapa 23). Etapa 26: "alumnoId" y "plantilla" abren
+  // el aviso ya preparado para ese alumno; "volver" = a dónde regresar.
+  | { tipo: 'avisos'; grupoId: number; pestana: PestanaAvisos; alumnoId?: number; plantilla?: string; volver?: Pantalla }
   // Etapa 22: una planeación. Sin id = nueva (con datos de "base").
   // "volver" = a qué pantalla regresar (la Agenda o el panel Hoy).
   | { tipo: 'compartir'; volver: Pantalla } // compartir con otros docentes (etapa 25)
   | { tipo: 'planeacion'; id?: number; base?: Partial<Planeacion> & { fecha: string }; volver: Pantalla }
 
+// Etapa 26: la notificación "te falta pasar lista" abre la app con
+// "/?lista=7" para ir directo a pasar lista del grupo 7.
+function pantallaInicial(): Pantalla {
+  const lista = Number(new URLSearchParams(window.location.search).get('lista'))
+  if (lista) {
+    window.history.replaceState(null, '', '/') // limpiamos la dirección
+    return { tipo: 'lista', grupoId: lista }
+  }
+  return { tipo: 'inicio' } // la app abre en el panel "Hoy"
+}
+
 export default function App() {
-  const [pantalla, setPantalla] = useState<Pantalla>({ tipo: 'inicio' }) // la app abre en el panel "Hoy"
+  const [pantalla, setPantalla] = useState<Pantalla>(pantallaInicial)
 
   // Revisa cada minuto si hay recordatorios que avisar
   useAvisos()
@@ -120,7 +133,16 @@ export default function App() {
           <Calificaciones grupoId={pantalla.grupoId} pestana={pantalla.pestana} ir={setPantalla} />
         )}
         {pantalla.tipo === 'avisos' && (
-          <Avisos grupoId={pantalla.grupoId} pestana={pantalla.pestana} ir={setPantalla} />
+          <Avisos
+            // "key": si llegas con otro alumno o plantilla, la pantalla empieza de cero
+            key={`${pantalla.grupoId}-${pantalla.alumnoId ?? ''}-${pantalla.plantilla ?? ''}`}
+            grupoId={pantalla.grupoId}
+            pestana={pantalla.pestana}
+            alumnoId={pantalla.alumnoId}
+            plantilla={pantalla.plantilla}
+            volver={pantalla.volver}
+            ir={setPantalla}
+          />
         )}
         {pantalla.tipo === 'rubricas' && <Rubricas ir={setPantalla} />}
         {pantalla.tipo === 'compartir' && <Compartir volver={pantalla.volver} ir={setPantalla} />}

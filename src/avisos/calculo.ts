@@ -105,6 +105,16 @@ export function esSugerido(i: InfoAlumno, s: Sugerencia, minFaltas = 3): boolean
   }
 }
 
+// Etapa 26: si abres los avisos desde la ficha de UN alumno, ¿qué
+// plantilla le conviene? Lo más urgente primero.
+export function plantillaSugerida(i: InfoAlumno): string {
+  if (esSugerido(i, 'faltas')) return 'faltas'
+  if (esSugerido(i, 'calificaciones')) return 'calificaciones'
+  if (esSugerido(i, 'tareas')) return 'tareas'
+  if (esSugerido(i, 'destacados')) return 'felicitacion'
+  return 'general'
+}
+
 // ── 3. Los valores de los huecos para UN alumno ──────────────
 
 // "2026-12-14" → "lunes 14 de diciembre"

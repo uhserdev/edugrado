@@ -7,6 +7,8 @@
 //      revisa los recordatorios y el horario de cada docente (los mismos
 //      datos que sube la sincronización a la tabla "registros") y, si algo
 //      toca ahora, manda una notificación "push" a sus aparatos.
+//      Etapa 26: también avisa "te falta pasar lista" si una clase ya
+//      empezó y su grupo no tiene asistencia de hoy.
 //
 //   2) La app la llama para: pedir la clave pública, guardar o quitar este
 //      aparato, cambiar las preferencias y mandar una notificación de prueba.
@@ -29,6 +31,9 @@ export interface Suscripcion {
   recordatorios: boolean // avisar a la hora de cada recordatorio
   clases_min: number | null // minutos antes de cada clase (null = no avisar)
   resumen: string | null // hora del resumen del día, ej. "07:00" (null = no)
+  // Etapa 26: "te falta pasar lista". Minutos DESPUÉS de que empieza la
+  // clase (10, 20…); -1 = al terminar la clase; null = no avisar.
+  lista_min?: number | null
 }
 
 // Lo mínimo que necesitamos de los registros de la app (ver src/db.ts)
@@ -46,6 +51,11 @@ export interface Cla {
   fin: string
   titulo: string
   aula?: string
+  grupoId?: number // etapa 26: para saber si ya pasaste lista
+}
+export interface Gru {
+  id: number
+  nombre: string
 }
 
 // Una notificación lista para enviar
@@ -54,6 +64,7 @@ export interface Aviso {
   titulo: string
   cuerpo: string
   tag: string // mismo tag = el sistema reemplaza en vez de duplicar
+  url?: string // etapa 26: qué abrir al tocarla (por omisión, "/")
 }
 
 // ── Parte 1: cálculo (funciones puras, fáciles de probar) ───
@@ -98,8 +109,32 @@ export function horaLocal(ahora: Date, zona: string) {
 // ¿Este momento (en minutos del día) "ya llegó, pero hace poco"?
 const toca = (momento: number, ahora: number) => momento <= ahora && ahora - momento < MARGEN_MIN
 
+// Etapa 26: ¿en qué minuto del día toca el aviso de lista de esta clase?
+export function momentoLista(c: Cla, listaMin: number): number {
+  return listaMin < 0 ? minutos(c.fin) : minutos(c.inicio) + listaMin
+}
+
+// Etapa 26: si a este aparato le podría tocar un aviso de lista AHORA,
+// devuelve la fecha local (para buscar las asistencias de ese día).
+// Así solo leemos asistencias cuando de verdad hace falta.
+export function fechaParaLista(s: Suscripcion, clases: Cla[], ahora: Date): string | null {
+  if (s.lista_min == null) return null
+  const t = horaLocal(ahora, s.zona)
+  const hay = clases.some((c) => c.dia === t.dia && c.grupoId != null && toca(momentoLista(c, s.lista_min!), t.min))
+  return hay ? t.fecha : null
+}
+
 // El corazón: qué notificaciones le tocan a UN aparato en este minuto.
-export function avisosQueTocan(s: Suscripcion, recs: Rec[], clases: Cla[], ahora: Date): Aviso[] {
+// Etapa 26: "conLista" = ids de los grupos que YA tienen asistencia hoy;
+// "grupos" = para poner el nombre del grupo en el aviso.
+export function avisosQueTocan(
+  s: Suscripcion,
+  recs: Rec[],
+  clases: Cla[],
+  ahora: Date,
+  conLista: Set<number> = new Set(),
+  grupos: Gru[] = [],
+): Aviso[] {
   const t = horaLocal(ahora, s.zona)
   const avisos: Aviso[] = []
   const deHoy = recs.filter((r) => !r.hecho && r.fecha === t.fecha)
@@ -133,7 +168,23 @@ export function avisosQueTocan(s: Suscripcion, recs: Rec[], clases: Cla[], ahora
     }
   }
 
-  // c) Resumen del día, a la hora elegida (una vez al día)
+  // c) Etapa 26: te falta pasar lista. Solo clases ligadas a un grupo.
+  if (s.lista_min != null) {
+    for (const c of clasesHoy) {
+      if (c.grupoId == null || conLista.has(c.grupoId)) continue
+      if (!toca(momentoLista(c, s.lista_min), t.min)) continue
+      const grupo = grupos.find((g) => g.id === c.grupoId)?.nombre ?? c.titulo
+      avisos.push({
+        clave: `l:${c.id}:${t.fecha}`, // una vez por clase y por día
+        titulo: `📋 Te falta pasar lista: ${grupo}`,
+        cuerpo: `${c.titulo} · ${c.inicio}–${c.fin}. Toca aquí para pasarla.`,
+        tag: `l-${c.grupoId}`, // dos clases del mismo grupo = un solo aviso en pantalla
+        url: `/?lista=${c.grupoId}`, // abre la app directo en "Pasar lista"
+      })
+    }
+  }
+
+  // d) Resumen del día, a la hora elegida (una vez al día)
   if (s.resumen && toca(minutos(s.resumen), t.min) && (deHoy.length || clasesHoy.length)) {
     const lineas: string[] = []
     if (clasesHoy.length) lineas.push(`${clasesHoy.length} clase(s), la primera a las ${clasesHoy[0].inicio}`)
@@ -163,7 +214,7 @@ export async function enviar(s: Suscripcion, a: Aviso): Promise<string> {
   try {
     await webpush.sendNotification(
       { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
-      JSON.stringify({ titulo: a.titulo, cuerpo: a.cuerpo, tag: a.tag, url: '/' }),
+      JSON.stringify({ titulo: a.titulo, cuerpo: a.cuerpo, tag: a.tag, url: a.url ?? '/' }),
       { TTL: 60 * 30, urgency: 'high' }, // si el teléfono está apagado, guardarla 30 min
     )
     return 'ok'
@@ -186,13 +237,28 @@ async function datosDe(admin: Admin, userId: string) {
     .select('tabla, datos')
     .eq('user_id', userId)
     .eq('borrado', false)
-    .in('tabla', ['recordatorios', 'clases'])
+    .in('tabla', ['recordatorios', 'clases', 'grupos'])
   if (error) throw error
   const filas = (data ?? []) as { tabla: string; datos: unknown }[]
   return {
     recs: filas.filter((f) => f.tabla === 'recordatorios').map((f) => f.datos as Rec),
     clases: filas.filter((f) => f.tabla === 'clases').map((f) => f.datos as Cla),
+    grupos: filas.filter((f) => f.tabla === 'grupos').map((f) => f.datos as Gru),
   }
+}
+
+// Etapa 26: ids de los grupos que ya tienen asistencia en esa fecha.
+// "datos->>fecha" = el campo "fecha" dentro del JSON de cada asistencia.
+async function gruposConLista(admin: Admin, userId: string, fecha: string): Promise<Set<number>> {
+  const { data, error } = await admin
+    .from('registros')
+    .select('datos')
+    .eq('user_id', userId)
+    .eq('tabla', 'asistencias')
+    .eq('borrado', false)
+    .eq('datos->>fecha', fecha)
+  if (error) throw error
+  return new Set(((data ?? []) as { datos: { grupoId: number } }[]).map((f) => f.datos.grupoId))
 }
 
 export async function revisarTodo(admin: Admin, ahora: Date, mandar = enviar) {
@@ -200,11 +266,20 @@ export async function revisarTodo(admin: Admin, ahora: Date, mandar = enviar) {
   if (error) throw error
   const resultado = { aparatos: subs.length, enviados: 0, vencidas: 0, errores: [] as string[] }
   const cache = new Map<string, Awaited<ReturnType<typeof datosDe>>>()
+  const cacheLista = new Map<string, Set<number>>() // "usuario fecha" → grupos con lista
 
   for (const s of subs as Suscripcion[]) {
     if (!cache.has(s.user_id)) cache.set(s.user_id, await datosDe(admin, s.user_id))
-    const { recs, clases } = cache.get(s.user_id)!
-    const avisos = avisosQueTocan(s, recs, clases, ahora)
+    const { recs, clases, grupos } = cache.get(s.user_id)!
+    // Etapa 26: solo si puede tocar un aviso de lista, leemos las asistencias de hoy
+    let conLista = new Set<number>()
+    const fecha = fechaParaLista(s, clases, ahora)
+    if (fecha) {
+      const llave = `${s.user_id} ${fecha}`
+      if (!cacheLista.has(llave)) cacheLista.set(llave, await gruposConLista(admin, s.user_id, fecha))
+      conLista = cacheLista.get(llave)!
+    }
+    const avisos = avisosQueTocan(s, recs, clases, ahora, conLista, grupos)
     if (!avisos.length) continue
 
     // ¿Cuáles ya mandamos a este aparato?
@@ -272,6 +347,8 @@ export default {
           recordatorios: body.recordatorios !== false,
           clases_min: typeof body.clases_min === 'number' ? body.clases_min : null,
           resumen: typeof body.resumen === 'string' && /^\d\d:\d\d$/.test(body.resumen) ? body.resumen : null,
+          // Etapa 26: minutos después de empezar la clase (-1 = al terminar)
+          lista_min: typeof body.lista_min === 'number' && body.lista_min >= -1 && body.lista_min <= 120 ? Math.round(body.lista_min) : null,
         }
         if (!fila.endpoint.startsWith('https://') || !fila.p256dh || !fila.auth)
           return Response.json({ error: 'Suscripción incompleta' }, { status: 400 })

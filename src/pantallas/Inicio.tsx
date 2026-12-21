@@ -3,6 +3,7 @@
 // la app: tus clases de hoy, a qué grupos te falta pasar lista,
 // tus recordatorios y qué alumnos necesitan atención.
 // Solo LEE datos: no guarda nada nuevo (salvo palomear un recordatorio).
+// Etapa 26: "Faltaron hoy" y botones ✉️ para avisar a los papás.
 // ─────────────────────────────────────────────────────────────
 import { useEffect, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
@@ -11,6 +12,7 @@ import type { Pantalla } from '../App'
 import {
   alertasPorGrupo,
   clasesDeHoy,
+  faltasDeHoy,
   listasPendientes,
   proximaClase,
   resumenRecordatorios,
@@ -58,9 +60,12 @@ export default function Inicio({ ir }: Props) {
   const clases = useLiveQuery(() => db.clases.toArray())
   const grupos = useLiveQuery(() => db.grupos.orderBy('nombre').toArray())
   const recordatorios = useLiveQuery(() => db.recordatorios.toArray())
-  // Ids de los grupos que ya tienen al menos una asistencia HOY
-  const conLista = useLiveQuery(
-    async () => new Set((await db.asistencias.where('fecha').equals(reloj.fecha).toArray()).map((a) => a.grupoId)),
+  // Las asistencias de HOY (de todos los grupos)
+  const asistHoy = useLiveQuery(() => db.asistencias.where('fecha').equals(reloj.fecha).toArray(), [reloj.fecha])
+  // Etapa 26: para "Faltaron hoy": los alumnos y a quién ya avisaste hoy
+  const alumnos = useLiveQuery(() => db.alumnos.toArray())
+  const avisadosHoy = useLiveQuery(
+    async () => new Set((await db.avisos.where('fecha').equals(reloj.fecha).toArray()).map((a) => a.alumnoId)),
     [reloj.fecha],
   )
   // Etapa 22: las planeaciones de hoy
@@ -90,7 +95,10 @@ export default function Inicio({ ir }: Props) {
     return lista.sort((a, b) => b.altas - a.altas || b.medias - a.medias)
   })
 
-  if (!clases || !grupos || !recordatorios || !conLista || !alertas || !planesHoy) return <p className="p-6">⏳ Cargando…</p>
+  if (!clases || !grupos || !recordatorios || !asistHoy || !alumnos || !avisadosHoy || !alertas || !planesHoy)
+    return <p className="p-6">⏳ Cargando…</p>
+  // Ids de los grupos que ya tienen al menos una asistencia HOY
+  const conLista = new Set(asistHoy.map((a) => a.grupoId))
 
   // Primera vez: aún no hay nada capturado
   if (grupos.length === 0 && clases.length === 0)
@@ -118,6 +126,7 @@ export default function Inicio({ ir }: Props) {
   const planesDia = organizarDia(clases, planesHoy, reloj.fecha)
   const planDeClase = new Map(planesDia.filas.map((f) => [f.clase.id, f.plan]))
   const volverHoy: Pantalla = { tipo: 'inicio' }
+  const faltaron = faltasDeHoy(asistHoy, alumnos, grupos, avisadosHoy) // etapa 26
   const nombreGrupo = (id?: number) => grupos.find((g) => g.id === id)?.nombre
   const fechaLarga = new Date(reloj.fecha + 'T12:00').toLocaleDateString('es', {
     weekday: 'long', day: 'numeric', month: 'long',
@@ -167,6 +176,42 @@ export default function Inicio({ ir }: Props) {
             ))}
           </div>
         </div>
+      )}
+
+      {/* Etapa 26: quién faltó hoy, con un atajo para avisar a sus papás */}
+      {faltaron.length > 0 && (
+        <Tarjeta titulo="🚫 Faltaron hoy">
+          <div className="space-y-3">
+            {faltaron.map((f) => (
+              <div key={f.grupo.id}>
+                <p className="text-xs font-semibold text-slate-600 uppercase mb-1">{f.grupo.nombre}</p>
+                <ul>
+                  {f.alumnos.map(({ alumno, avisado }) => (
+                    <li key={alumno.id} className="flex items-center gap-2 py-1">
+                      <span className="flex-1">{alumno.nombre}</span>
+                      {avisado && <span className="text-xs text-green-700">✓ avisado</span>}
+                      <button
+                        className={`text-xs rounded-lg px-2 py-1 ${avisado ? 'border' : 'bg-blue-600 text-white'}`}
+                        onClick={() =>
+                          ir({
+                            tipo: 'avisos',
+                            grupoId: f.grupo.id,
+                            pestana: 'enviar',
+                            alumnoId: alumno.id,
+                            plantilla: 'faltas',
+                            volver: volverHoy,
+                          })
+                        }
+                      >
+                        ✉️ Avisar
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+        </Tarjeta>
       )}
 
       <Tarjeta
@@ -311,9 +356,9 @@ export default function Inicio({ ir }: Props) {
         ) : (
           <ul className="space-y-2">
             {alertas.map((a) => (
-              <li key={a.grupo.id}>
+              <li key={a.grupo.id} className="flex items-stretch gap-2">
                 <button
-                  className={`w-full text-left rounded-lg p-3 border-l-4 bg-slate-50 ${a.altas > 0 ? 'border-red-500' : 'border-amber-400'}`}
+                  className={`flex-1 text-left rounded-lg p-3 border-l-4 bg-slate-50 ${a.altas > 0 ? 'border-red-500' : 'border-amber-400'}`}
                   onClick={() => ir({ tipo: 'calif', grupoId: a.grupo.id, pestana: 'alertas' })}
                 >
                   <div className="flex items-center gap-2">
@@ -329,6 +374,18 @@ export default function Inicio({ ir }: Props) {
                     {a.nombres.join(', ')}
                     {a.altas + a.medias > a.nombres.length && ` y ${a.altas + a.medias - a.nombres.length} más`}
                   </div>
+                </button>
+                {/* Etapa 26: aviso de "calificaciones bajas" con los alumnos en riesgo ya marcados */}
+                <button
+                  className="shrink-0 text-xs border rounded-lg px-2 bg-white"
+                  title="Avisar a los papás de los alumnos en riesgo"
+                  onClick={() =>
+                    ir({ tipo: 'avisos', grupoId: a.grupo.id, pestana: 'enviar', plantilla: 'calificaciones', volver: volverHoy })
+                  }
+                >
+                  ✉️
+                  <br />
+                  Avisar
                 </button>
               </li>
             ))}
