@@ -18,9 +18,10 @@ const hora = (ms?: number) =>
 
 // "Laura Gómez" → "LG"; sin nombre, la primera letra del correo
 function iniciales(nombre?: string, correo?: string) {
-  const partes = (nombre ?? '').trim().split(/\s+/).filter((p) => !/^(mtr[oa]|prof[a]?|lic|dr[a]?)\.?$/i.test(p))
+  // filter(Boolean) quita los pedazos vacíos: sin nombre, "".split() da [""] y salía "UNDEFINED"
+  const partes = (nombre ?? '').trim().split(/\s+/).filter(Boolean).filter((p) => !/^(mtr[oa]|prof[a]?|lic|dr[a]?)\.?$/i.test(p))
   if (partes.length) return (partes[0][0] + (partes[1]?.[0] ?? '')).toUpperCase()
-  return (correo ?? '?')[0].toUpperCase()
+  return (correo || '?')[0].toUpperCase()
 }
 
 export default function Cuenta() {

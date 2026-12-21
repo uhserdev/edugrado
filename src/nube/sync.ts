@@ -137,6 +137,29 @@ function revisarSesion(sesion: Session | null) {
   void sincronizar()
 }
 
+// Los errores de Supabase (base de datos) NO son "Error": son objetos
+// { message, code, details, hint }. String(objeto) daría "[object Object]".
+// Etapa 30: sacamos el mensaje y explicamos los más comunes.
+export function textoError(e: unknown): string {
+  if (e instanceof Error) return e.message
+  if (e && typeof e === 'object') {
+    const o = e as { message?: string; code?: string; details?: string; hint?: string }
+    const m = [o.message, o.details, o.hint].filter(Boolean).join(' · ')
+    if (/mfa_factors|tengo_dos_pasos/i.test(m))
+      return 'Falta actualizar las reglas de seguridad: vuelve a correr supabase/seguridad.sql en Supabase (docs/PASOS.md, etapa 30.3).'
+    if (o.code === '42501' || /row-level security|permission denied/i.test(m))
+      return `Supabase no dio permiso (${m}). Si activaste la verificación en dos pasos, cierra sesión y vuelve a entrar con el código de tu app.`
+    if (m) return o.code ? `${m} (código ${o.code})` : m
+    if (o.code) return `Supabase respondió con el código ${o.code}.`
+    try {
+      return JSON.stringify(e)
+    } catch {
+      /* sigue abajo */
+    }
+  }
+  return String(e)
+}
+
 // Etapa 30: ya guardaste tu contraseña nueva
 export function terminarNuevaClave() {
   cambiar({ nuevaClave: false })
@@ -170,7 +193,7 @@ export async function sincronizar(): Promise<void> {
     cambiar({ fase: 'listo', ultima: memoria.ultima, error: undefined, pdf: undefined, errorPdf })
   } catch (e) {
     console.error('Sincronización:', e)
-    cambiar({ fase: 'error', error: e instanceof Error ? e.message : String(e), pdf: undefined })
+    cambiar({ fase: 'error', error: textoError(e), pdf: undefined })
   } finally {
     ocupado = false
   }
@@ -185,7 +208,7 @@ async function pasoPdf(paso: () => Promise<void>): Promise<string | undefined> {
     return undefined
   } catch (e) {
     console.error('PDF de la agenda:', e)
-    return traducirErrorPdf(e instanceof Error ? e.message : String(e))
+    return traducirErrorPdf(textoError(e))
   }
 }
 
@@ -196,8 +219,11 @@ const tablas = () => TABLAS_SINC.map((n) => db.table(n))
 async function primeraVez(memoria: Memoria): Promise<boolean> {
   const { count, error } = await supabase!
     .from('registros')
-    .select('clave', { count: 'exact', head: true })
+    // Etapa 30: sin "head: true". Con head la respuesta no trae cuerpo y, si
+    // falla, el error llega sin mensaje ("[object Object]"). limit(1) = casi nada que bajar.
+    .select('clave', { count: 'exact' })
     .eq('borrado', false)
+    .limit(1)
   if (error) throw error
   const nube = count ?? 0
   let local = 0
@@ -241,7 +267,7 @@ export async function elegir(opcion: 'nube' | 'dispositivo') {
     memoria.listo = true
     guardarMemoria(memoria)
   } catch (e) {
-    cambiar({ fase: 'error', error: e instanceof Error ? e.message : String(e) })
+    cambiar({ fase: 'error', error: textoError(e) })
     return
   } finally {
     ocupado = false
