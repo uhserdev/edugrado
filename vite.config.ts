@@ -20,6 +20,9 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,mjs,css,html,svg,png,woff2,wasm,pfb,ttf}'],
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024, // el motor de PDF pesa ~1.3 MB
+        // Etapa 24: le "pegamos" al service worker nuestro código de notificaciones
+        // push (public/sw-push.js). Así llegan avisos aunque la app esté cerrada.
+        importScripts: ['sw-push.js'],
       },
       manifest: {
         name: 'EduGrado',

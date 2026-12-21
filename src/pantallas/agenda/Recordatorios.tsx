@@ -78,6 +78,10 @@ export default function Recordatorios() {
           🔔 Activar avisos (te aviso a la hora de cada recordatorio)
         </button>
       )}
+      {/* Etapa 24 */}
+      <p className="mb-4 text-xs text-slate-500">
+        💡 Para recibir avisos aunque la app esté cerrada (también de tus clases), ve a ☁️ Cuenta → 🔔 Notificaciones.
+      </p>
 
       {pendientes.length === 0 && <p className="text-slate-500 mb-4">No tienes pendientes. ¡Bien! 🎉</p>}
       {secciones.map((s) =>

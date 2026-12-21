@@ -4,6 +4,8 @@
 // ─────────────────────────────────────────────────────────────
 import { useState } from 'react'
 import { crearCuenta, elegir, entrar, salir, sincronizar, useNube } from '../nube/sync'
+import { desactivarPush, pushActivo } from '../nube/push'
+import Notificaciones from './Notificaciones'
 
 const hora = (ms?: number) =>
   ms ? new Date(ms).toLocaleString('es-MX', { dateStyle: 'short', timeStyle: 'short' }) : 'nunca'
@@ -134,7 +136,14 @@ export default function Cuenta() {
           >
             🔄 Sincronizar ahora
           </button>
-          <button className="flex-1 border rounded-lg py-2" onClick={() => void salir()}>
+          <button
+            className="flex-1 border rounded-lg py-2"
+            onClick={async () => {
+              // Etapa 24: al salir, este aparato deja de recibir avisos de tu cuenta
+              if (pushActivo()) await desactivarPush().catch(() => {})
+              await salir()
+            }}
+          >
             Cerrar sesión
           </button>
         </div>
@@ -167,6 +176,9 @@ export default function Cuenta() {
           </button>
         </div>
       )}
+
+      {/* Etapa 24: avisos con la app cerrada */}
+      <Notificaciones />
 
       <p className="text-xs text-slate-500 text-center">
         Al cerrar sesión tus datos se quedan en este dispositivo; solo se deja de sincronizar.
