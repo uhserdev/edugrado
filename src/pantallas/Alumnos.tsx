@@ -3,6 +3,8 @@
 import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../db'
+import { BookOpenText, Plus } from 'lucide-react'
+import { Regresar, TituloPantalla } from '../ui/navegacion'
 import type { Pantalla } from '../App'
 
 type Props = { grupoId: number; ir: (p: Pantalla) => void }
@@ -40,10 +42,8 @@ export default function Alumnos({ grupoId, ir }: Props) {
 
   return (
     <section>
-      <button className="text-blue-600 mb-2" onClick={() => ir({ tipo: 'grupos' })}>
-        ← Grupos
-      </button>
-      <h2 className="text-lg font-semibold mb-3">Alumnos de {grupo?.nombre}</h2>
+      <Regresar texto="Grupos" onClick={() => ir({ tipo: 'grupos' })} />
+      <TituloPantalla detalle={grupo?.nombre}>Alumnos</TituloPantalla>
 
       <form onSubmit={agregar} className="mb-4 space-y-2">
         <textarea
@@ -53,7 +53,7 @@ export default function Alumnos({ grupoId, ir }: Props) {
           value={texto}
           onChange={(e) => setTexto(e.target.value)}
         />
-        <button className="bg-blue-600 text-white rounded-lg px-4 py-2">Agregar</button>
+        <button className="inline-flex items-center gap-1.5 bg-tinta hover:bg-blue-700 text-white font-semibold rounded-lg px-4 py-2"><Plus size={18} /> Agregar</button>
       </form>
 
       <ol className="bg-white rounded-xl shadow divide-y">
@@ -63,13 +63,14 @@ export default function Alumnos({ grupoId, ir }: Props) {
             <span className="flex-1">{a.nombre}</span>
             {/* Etapa 29: su diario de seguimiento */}
             <button
-              className="text-sm mr-3"
+              className="mr-1 rounded-md p-2 text-blue-600 hover:bg-blue-50"
               title={`Diario de ${a.nombre}`}
+              aria-label={`Diario de ${a.nombre}`}
               onClick={() => ir({ tipo: 'diario', grupoId, alumnoId: a.id, volver: { tipo: 'alumnos', grupoId } })}
             >
-              📓
+              <BookOpenText size={18} />
             </button>
-            <button className="text-red-500 text-sm" onClick={() => borrar(a.id)}>
+            <button className="rounded-md px-2 py-1 text-red-700 text-sm font-semibold hover:bg-red-50" onClick={() => borrar(a.id)}>
               Quitar
             </button>
           </li>

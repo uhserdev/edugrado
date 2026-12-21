@@ -3,6 +3,7 @@
 // restaurarlos después (etapa 27). Se ve en ☁️ Cuenta, abajo,
 // con o sin cuenta de la nube.
 // ─────────────────────────────────────────────────────────────
+import { HardDriveDownload } from 'lucide-react'
 import { useState } from 'react'
 import { useNube } from '../nube/sync'
 import { abrirRespaldo, conteosActuales, descargarRespaldo, restaurar, ultimoRespaldo, type ModoRestaurar } from '../respaldo/datos'
@@ -83,7 +84,9 @@ export default function Respaldo() {
 
   return (
     <section className="bg-white rounded-xl shadow p-5 space-y-3 mt-4">
-      <h2 className="text-lg font-semibold">💾 Respaldo en archivo</h2>
+      <h2 className="flex items-center gap-2 text-lg font-semibold text-slate-900">
+        <HardDriveDownload size={20} className="text-blue-600" /> Respaldo en archivo
+      </h2>
       <p className="text-sm text-slate-600">
         Descarga <b>todos</b> tus datos (grupos, alumnos, listas, calificaciones, agenda con sus PDF, planeaciones, avisos,
         diario…) en un solo archivo <code>.json</code>. Guárdalo en tu USB, Drive o correo. Con él recuperas todo en este
@@ -98,11 +101,11 @@ export default function Respaldo() {
         disabled={!!ocupado}
         onClick={() => void bajar()}
       >
-        {ocupado === 'bajar' ? '⏳ Preparando…' : '⬇️ Descargar respaldo'}
+        {ocupado === 'bajar' ? 'Preparando…' : 'Descargar respaldo'}
       </button>
 
       <label className={`block w-full border border-blue-600 text-blue-700 rounded-lg py-2 text-center cursor-pointer ${ocupado ? 'opacity-50 pointer-events-none' : ''}`}>
-        {ocupado === 'abrir' ? '⏳ Leyendo…' : '⬆️ Restaurar desde un archivo…'}
+        {ocupado === 'abrir' ? 'Leyendo…' : 'Restaurar desde un archivo…'}
         <input
           type="file"
           accept=".json,application/json"
@@ -162,7 +165,7 @@ export default function Respaldo() {
 
           {modo === 'reemplazar' && (
             <p className="text-xs bg-amber-50 border border-amber-200 rounded-lg p-2">
-              💡 ¿Por si acaso? Toca primero <b>⬇️ Descargar respaldo</b> (arriba) para guardar cómo está todo ahora.
+              💡 ¿Por si acaso? Toca primero <b>Descargar respaldo</b> (arriba) para guardar cómo está todo ahora.
               {conCuenta && ' Como tienes sesión abierta, el cambio también llega a tu cuenta y a tus otros aparatos.'}
             </p>
           )}

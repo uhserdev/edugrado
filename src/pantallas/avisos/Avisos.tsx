@@ -7,13 +7,16 @@ import { useAvisos } from '../../avisos/datos'
 import Enviar from './Enviar'
 import Contactos from './Contactos'
 import Historial from './Historial'
+import { Contact, History, Package, Send } from 'lucide-react'
+import { Pestanas, Regresar, TituloPantalla } from '../../ui/navegacion'
 
 export type PestanaAvisos = 'enviar' | 'contactos' | 'historial'
 
-const PESTANAS: { id: PestanaAvisos; texto: string }[] = [
-  { id: 'enviar', texto: '✉️ Enviar' },
-  { id: 'contactos', texto: '📇 Contactos' },
-  { id: 'historial', texto: '🕓 Historial' },
+// Etapa 32: íconos en vez de emojis
+const PESTANAS = [
+  { id: 'enviar' as const, texto: 'Enviar', icono: <Send size={17} /> },
+  { id: 'contactos' as const, texto: 'Contactos', icono: <Contact size={17} /> },
+  { id: 'historial' as const, texto: 'Historial', icono: <History size={17} /> },
 ]
 
 type Props = {
@@ -31,37 +34,32 @@ export default function Avisos({ grupoId, pestana, alumnoId, plantilla, volver, 
 
   return (
     <section>
-      <button className="text-blue-600 mb-2" onClick={() => ir(volver ?? { tipo: 'grupos' })}>
-        {volver ? '← Volver' : '← Grupos'}
-      </button>
-      <div className="flex flex-wrap items-center gap-2 mb-3">
-        <h2 className="text-lg font-semibold flex-1">Avisos para padres · {av.grupo?.nombre}</h2>
-        {/* Compartir tus plantillas con otros docentes (etapa 25) */}
-        <button
-          className="text-sm border rounded-lg px-3 py-1 bg-white"
-          onClick={() => ir({ tipo: 'compartir', volver: { tipo: 'avisos', grupoId, pestana, volver } })}
-        >
-          📦 Compartir plantillas
-        </button>
-      </div>
-
-      <nav className="flex gap-1 mb-4 border-b">
-        {PESTANAS.map((p) => (
+      <Regresar texto={volver ? 'Volver' : 'Grupos'} onClick={() => ir(volver ?? { tipo: 'grupos' })} />
+      <TituloPantalla
+        detalle={av.grupo?.nombre}
+        acciones={
+          // Compartir tus plantillas con otros docentes (etapa 25)
           <button
-            key={p.id}
-            className={`px-3 py-2 text-sm font-medium -mb-px border-b-2 ${pestana === p.id ? 'border-blue-600 text-blue-700' : 'border-transparent text-slate-500'}`}
-            onClick={() => ir({ tipo: 'avisos', grupoId, pestana: p.id, volver })}
+            className="inline-flex items-center gap-1.5 text-sm font-semibold ring-1 ring-slate-300 rounded-lg px-3 py-2 bg-white hover:bg-slate-50"
+            onClick={() => ir({ tipo: 'compartir', volver: { tipo: 'avisos', grupoId, pestana, volver } })}
           >
-            {p.texto}
-            {p.id === 'historial' && av.historial.length > 0 && (
-              <span className="ml-1 text-xs bg-slate-200 rounded-full px-1.5">{av.historial.length}</span>
-            )}
+            <Package size={16} /> Compartir plantillas
           </button>
-        ))}
-      </nav>
+        }
+      >
+        Avisos para padres
+      </TituloPantalla>
+
+      <Pestanas<PestanaAvisos>
+        opciones={PESTANAS.map((p) =>
+          p.id === 'historial' && av.historial.length > 0 ? { ...p, texto: `Historial (${av.historial.length})` } : p,
+        )}
+        activa={pestana}
+        elegir={(id) => ir({ tipo: 'avisos', grupoId, pestana: id, volver })}
+      />
 
       {av.cargando ? (
-        <p className="text-slate-500">⏳ Cargando…</p>
+        <p className="text-slate-500">Cargando…</p>
       ) : av.infos.length === 0 ? (
         <p className="text-slate-500">
           Este grupo aún no tiene alumnos.{' '}

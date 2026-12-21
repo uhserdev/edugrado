@@ -4,6 +4,7 @@
 // horario: las que ya tienen planeación y las que faltan
 // ("＋ Planear"). También las planeaciones "sueltas" (sin clase).
 // ─────────────────────────────────────────────────────────────
+import { Copy, Package } from 'lucide-react'
 import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, esActivo, hoy, type Planeacion } from '../../db'
@@ -71,7 +72,7 @@ export default function Planeaciones({ ir }: Props) {
     </button>
   )
 
-  const boton = 'border rounded-lg px-3 py-1 bg-white'
+  const boton = 'inline-flex items-center gap-1.5 text-sm font-semibold ring-1 ring-slate-300 rounded-lg px-3 py-1.5 bg-white hover:bg-slate-50'
 
   return (
     <div>
@@ -114,10 +115,10 @@ export default function Planeaciones({ ir }: Props) {
           title="Copiar las planeaciones de esta semana a otra"
           onClick={() => setCopiando(true)}
         >
-          📋 Copiar semana
+          <Copy size={16} /> Copiar semana
         </button>
         <button className={boton} onClick={() => ir({ tipo: 'compartir', volver })}>
-          📦 Compartir
+          <Package size={16} /> Compartir
         </button>
       </div>
 

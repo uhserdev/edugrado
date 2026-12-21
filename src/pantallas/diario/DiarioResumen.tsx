@@ -21,7 +21,7 @@ export default function DiarioResumen({ alumnoId, abrir }: Props) {
   return (
     <div className="border rounded-xl p-3 space-y-2">
       <div className="flex items-center gap-2">
-        <h4 className="font-medium flex-1">📓 Diario</h4>
+        <h4 className="font-semibold flex-1">Diario</h4>
         {entradas.length > 0 && (
           <span className="text-xs text-slate-500">
             {TIPOS.logro.icono} {c.logro} · {TIPOS.conducta.icono} {c.conducta} · {TIPOS.nota.icono} {c.nota}

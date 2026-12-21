@@ -19,6 +19,8 @@ import {
 import { entregarArchivo } from '../../archivos'
 import { leerEncabezado } from '../../reportes/encabezado'
 import DetalleAsistencia from './DetalleAsistencia'
+import { ClipboardCheck } from 'lucide-react'
+import { Regresar } from '../../ui/navegacion'
 
 type Props = { grupoId: number; ir: (p: Pantalla) => void }
 
@@ -127,16 +129,17 @@ export default function ReporteAsistencia({ grupoId, ir }: Props) {
   return (
     <section className="space-y-4">
       <div>
-        <button className="text-blue-600 mb-2" onClick={() => ir({ tipo: 'grupos' })}>
-          ← Grupos
-        </button>
-        <div className="flex flex-wrap items-center gap-2">
-          <h2 className="text-lg font-semibold flex-1">Asistencia · {grupo?.nombre}</h2>
+        <Regresar texto="Grupos" onClick={() => ir({ tipo: 'grupos' })} />
+        <div className="flex flex-wrap items-end gap-2">
+          <div className="flex-1">
+            <h2 className="text-2xl font-bold text-slate-900">Asistencia</h2>
+            <p className="text-slate-500">{grupo?.nombre}</p>
+          </div>
           <button
-            className="text-sm bg-green-600 text-white rounded-lg px-3 py-1"
+            className="inline-flex items-center gap-1.5 text-sm font-semibold bg-green-700 hover:bg-green-800 text-white rounded-lg px-3.5 py-2"
             onClick={() => ir({ tipo: 'lista', grupoId })}
           >
-            ✅ Pasar lista
+            <ClipboardCheck size={16} /> Pasar lista
           </button>
         </div>
       </div>

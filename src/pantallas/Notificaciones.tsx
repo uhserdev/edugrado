@@ -3,6 +3,7 @@
 // y elegir qué avisar. Aparece en "Cuenta" cuando hay sesión.
 // Toda la lógica vive en nube/push.ts.
 // ─────────────────────────────────────────────────────────────
+import { Bell } from 'lucide-react'
 import { useState } from 'react'
 import {
   activarPush,
@@ -80,10 +81,10 @@ export default function Notificaciones() {
           checked={prefs.recordatorios}
           onChange={(e) => cambiar({ recordatorios: e.target.checked })}
         />
-        ⏰ Recordatorios, a su hora
+        Recordatorios, a su hora
       </label>
       <label className="flex items-center gap-2 flex-wrap">
-        📚 Clases:
+        Clases:
         <select
           className="border rounded-lg px-2 py-1"
           value={prefs.clases_min ?? 'no'}
@@ -98,7 +99,7 @@ export default function Notificaciones() {
       </label>
       {/* Etapa 26: aviso si una clase ya empezó y no has pasado lista */}
       <label className="flex items-center gap-2 flex-wrap">
-        📋 Si no pasé lista:
+        Si no pasé lista:
         <select
           className="border rounded-lg px-2 py-1"
           value={prefs.lista_min ?? 'no'}
@@ -112,7 +113,7 @@ export default function Notificaciones() {
         </select>
       </label>
       <label className="flex items-center gap-2 flex-wrap">
-        🏠 Resumen del día:
+        Resumen del día:
         <select
           className="border rounded-lg px-2 py-1"
           value={prefs.resumen ? 'si' : 'no'}
@@ -152,7 +153,7 @@ export default function Notificaciones() {
             })
           }
         >
-          🔔 Activar en este aparato
+          Activar en este aparato
         </button>
       ) : (
         <div className="space-y-2">
@@ -191,7 +192,7 @@ export default function Notificaciones() {
                 })
               }
             >
-              🔕 Desactivar
+              Desactivar
             </button>
           </div>
         </div>
@@ -215,8 +216,10 @@ export default function Notificaciones() {
 
 function Caja({ children }: { children: React.ReactNode }) {
   return (
-    <div className="bg-white rounded-xl shadow p-4 space-y-3">
-      <h2 className="text-lg font-semibold">🔔 Notificaciones</h2>
+    <div className="bg-white rounded-xl shadow p-5 space-y-3">
+      <h2 className="flex items-center gap-2 text-lg font-semibold text-slate-900">
+        <Bell size={20} className="text-blue-600" /> Notificaciones
+      </h2>
       {children}
     </div>
   )

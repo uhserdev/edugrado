@@ -20,6 +20,7 @@ import {
 } from '../../ciclo/calculo'
 import { cerrarCiclo, type ResultadoCierre } from '../../ciclo/datos'
 import { descargarRespaldo } from '../../respaldo/datos'
+import { Regresar } from '../../ui/navegacion'
 
 type Props = { ir: (p: Pantalla) => void }
 
@@ -105,10 +106,10 @@ function Formulario({
   const paso = 'bg-white rounded-xl shadow p-4 space-y-2'
   return (
     <section className="space-y-4">
-      <button className="text-blue-600" onClick={() => ir({ tipo: 'grupos' })}>
-        ← Grupos
-      </button>
-      <h2 className="text-xl font-semibold">🎓 Cerrar ciclo escolar</h2>
+      <div>
+        <Regresar texto="Grupos" onClick={() => ir({ tipo: 'grupos' })} />
+        <h2 className="text-2xl font-bold text-slate-900">Cerrar ciclo escolar</h2>
+      </div>
       <p className="text-sm text-slate-600">
         Al cerrar, tus grupos actuales se <b>archivan</b> con todo su historial (listas, calificaciones, avisos, diario):
         no se borra nada y los puedes consultar cuando quieras. Los grupos que <b>pasan de grado contigo</b> empiezan el

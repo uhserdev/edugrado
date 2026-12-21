@@ -108,6 +108,13 @@ export async function cambiarClave(nueva: string) {
   revisar(error)
 }
 
+// Etapa 32: tu nombre (se ve en Cuenta y en el menú). Se guarda en tu
+// cuenta de Supabase, así aparece igual en todos tus aparatos.
+export async function cambiarNombre(nombre: string) {
+  const { error } = await sb().auth.updateUser({ data: { nombre: nombre.trim() } })
+  revisar(error)
+}
+
 // Qué tan buena es una contraseña: 0 (mala) a 4 (muy buena). Simple, sin librerías.
 export function fuerzaClave(c: string): number {
   if (c.length < 8) return 0

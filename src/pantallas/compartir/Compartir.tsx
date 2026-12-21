@@ -9,35 +9,28 @@ import { useState } from 'react'
 import type { Pantalla } from '../../App'
 import EnviarPaquete from './EnviarPaquete'
 import RecibirPaquete from './RecibirPaquete'
+import { Download, Upload } from 'lucide-react'
+import { Pestanas, Regresar, TituloPantalla } from '../../ui/navegacion'
 
 type Props = { volver: Pantalla; ir: (p: Pantalla) => void }
 
 export default function Compartir({ volver, ir }: Props) {
   const [pestana, setPestana] = useState<'enviar' | 'recibir'>('enviar')
 
-  const tab = (id: typeof pestana, texto: string) => (
-    <button
-      className={`px-3 py-2 text-sm font-medium -mb-px border-b-2 ${pestana === id ? 'border-blue-600 text-blue-700' : 'border-transparent text-slate-500'}`}
-      onClick={() => setPestana(id)}
-    >
-      {texto}
-    </button>
-  )
-
   return (
     <section>
-      <button className="text-blue-600 mb-2" onClick={() => ir(volver)}>
-        ← Volver
-      </button>
-      <h2 className="text-lg font-semibold mb-1">📦 Compartir con otros docentes</h2>
-      <p className="text-sm text-slate-500 mb-3">
-        Comparte tus rúbricas, plantillas de avisos y planeaciones. Solo viaja el contenido: nunca tus grupos, alumnos
-        ni calificaciones.
-      </p>
-      <nav className="flex gap-1 mb-4 border-b">
-        {tab('enviar', '📤 Enviar')}
-        {tab('recibir', '📥 Recibir')}
-      </nav>
+      <Regresar onClick={() => ir(volver)} />
+      <TituloPantalla detalle="Comparte tus rúbricas, plantillas de avisos y planeaciones. Solo viaja el contenido: nunca tus grupos, alumnos ni calificaciones.">
+        Compartir con otros docentes
+      </TituloPantalla>
+      <Pestanas
+        opciones={[
+          { id: 'enviar' as const, texto: 'Enviar', icono: <Upload size={17} /> },
+          { id: 'recibir' as const, texto: 'Recibir', icono: <Download size={17} /> },
+        ]}
+        activa={pestana}
+        elegir={setPestana}
+      />
       {pestana === 'enviar' ? <EnviarPaquete /> : <RecibirPaquete />}
     </section>
   )

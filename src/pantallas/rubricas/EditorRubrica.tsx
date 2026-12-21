@@ -8,6 +8,7 @@ import { useState } from 'react'
 import type { CriterioRubrica, Rubrica } from '../../db'
 import { nuevoId, problemasRubrica, repartirIgual, sumaPesos } from '../../rubricas/calculo'
 import { crearRubrica, guardarRubrica, type RubricaNueva } from '../../rubricas/datos'
+import { Regresar } from '../../ui/navegacion'
 
 type Props = {
   inicial: RubricaNueva | Rubrica
@@ -79,10 +80,8 @@ export default function EditorRubrica({ inicial, id, cerrar }: Props) {
 
   return (
     <section>
-      <button className="text-blue-600 mb-2" onClick={() => cerrar()}>
-        ← Mis rúbricas (sin guardar)
-      </button>
-      <h2 className="text-lg font-semibold mb-3">{id == null ? 'Nueva rúbrica' : 'Editar rúbrica'}</h2>
+      <Regresar texto="Mis rúbricas (sin guardar)" onClick={() => cerrar()} />
+      <h2 className="text-2xl font-bold text-slate-900 mb-3">{id == null ? 'Nueva rúbrica' : 'Editar rúbrica'}</h2>
 
       <div className="bg-white rounded-xl shadow p-4 space-y-3 mb-4">
         <label className="block text-sm">

@@ -12,6 +12,7 @@ import { db, hoy, type EntradaDiario, type TipoDiario } from '../../db'
 import type { Pantalla } from '../../App'
 import { FRASES, LISTA_TIPOS, TIPOS, contarTipos, idsDelAlumno, plantillaPara, porFecha } from '../../diario/calculo'
 import { agregarEntradas, borrarEntrada, cambiarEntrada, type Borrador } from '../../diario/datos'
+import { Regresar } from '../../ui/navegacion'
 
 type Props = { grupoId: number; alumnoId?: number; volver?: Pantalla; ir: (p: Pantalla) => void }
 
@@ -80,11 +81,9 @@ export default function Diario({ grupoId, alumnoId, volver, ir }: Props) {
 
   return (
     <section className="space-y-4">
-      <button className="text-blue-600" onClick={() => ir(volver ?? { tipo: 'grupos' })}>
-        ← {volver ? 'Volver' : 'Grupos'}
-      </button>
       <div>
-        <h2 className="text-xl font-semibold">📓 Diario {alumno ? `de ${alumno.nombre}` : `de ${grupo?.nombre ?? ''}`}</h2>
+        <Regresar texto={volver ? 'Volver' : 'Grupos'} onClick={() => ir(volver ?? { tipo: 'grupos' })} />
+        <h2 className="text-2xl font-bold text-slate-900">Diario {alumno ? `de ${alumno.nombre}` : `de ${grupo?.nombre ?? ''}`}</h2>
         <p className="text-sm text-slate-500">
           {alumno
             ? `${grupo?.nombre ?? ''} · logros, conducta y notas con fecha. Lo marcado 🧾 sale en su boleta.`
@@ -104,7 +103,7 @@ export default function Diario({ grupoId, alumnoId, volver, ir }: Props) {
                     type="button"
                     key={a.id}
                     aria-pressed={elegidos.has(a.id)}
-                    className={`text-sm rounded-full px-3 py-1 border ${elegidos.has(a.id) ? 'bg-teal-600 text-white border-teal-600' : 'bg-white'}`}
+                    className={`text-sm rounded-full px-3 py-1 border ${elegidos.has(a.id) ? 'bg-tinta text-white border-tinta' : 'bg-white'}`}
                     onClick={() => alternar(a.id)}
                   >
                     {a.nombre}
@@ -165,7 +164,7 @@ export default function Diario({ grupoId, alumnoId, volver, ir }: Props) {
             <div className="flex-1" />
             {guardado && <span className="text-green-700">{guardado}</span>}
             <button
-              className="bg-teal-600 text-white rounded-lg px-4 py-1.5 disabled:opacity-50"
+              className="bg-tinta text-white rounded-lg px-4 py-1.5 disabled:opacity-50"
               disabled={!borrador.texto.trim() || elegidos.size === 0}
             >
               Guardar
@@ -265,7 +264,7 @@ export default function Diario({ grupoId, alumnoId, volver, ir }: Props) {
                             onChange={(x) => setEditando({ id: e.id, texto: x.target.value })}
                           />
                           <button
-                            className="text-sm bg-teal-600 text-white rounded-lg px-2"
+                            className="text-sm bg-tinta text-white rounded-lg px-2"
                             onClick={() => {
                               if (editando.texto.trim()) void cambiarEntrada(e.id, { texto: editando.texto.trim() })
                               setEditando(null)

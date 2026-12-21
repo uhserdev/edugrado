@@ -15,16 +15,19 @@ import Alertas from './Alertas'
 import Configurar from './Configurar'
 import FichaAlumno from './FichaAlumno'
 import Boletas from './Boletas'
+import { BarChart3, Hand, PencilLine, ReceiptText, Settings2, TriangleAlert } from 'lucide-react'
+import { Pestanas, Regresar, TituloPantalla } from '../../ui/navegacion'
 
 type Props = { grupoId: number; pestana: PestanaCalif; ir: (p: Pantalla) => void }
 
-const pestanas: { id: PestanaCalif; texto: string }[] = [
-  { id: 'captura', texto: '✏️ Capturar' },
-  { id: 'promedios', texto: '📊 Promedios' },
-  { id: 'participacion', texto: '🙋 Participación' },
-  { id: 'alertas', texto: '🚨 Alertas' },
-  { id: 'boletas', texto: '🧾 Boletas' },
-  { id: 'configurar', texto: '⚙️ Configurar' },
+// Etapa 32: íconos en vez de emojis
+const pestanas = [
+  { id: 'captura' as const, texto: 'Capturar', icono: <PencilLine size={17} /> },
+  { id: 'promedios' as const, texto: 'Promedios', icono: <BarChart3 size={17} /> },
+  { id: 'participacion' as const, texto: 'Participación', icono: <Hand size={17} /> },
+  { id: 'alertas' as const, texto: 'Alertas', icono: <TriangleAlert size={17} /> },
+  { id: 'boletas' as const, texto: 'Boletas', icono: <ReceiptText size={17} /> },
+  { id: 'configurar' as const, texto: 'Configurar', icono: <Settings2 size={17} /> },
 ]
 
 export default function Calificaciones({ grupoId, pestana, ir }: Props) {
@@ -32,13 +35,9 @@ export default function Calificaciones({ grupoId, pestana, ir }: Props) {
   const [periodoElegido, setPeriodo] = useState<number | undefined>()
   const [fichaDe, setFichaDe] = useState<number | null>(null)
 
-  if (calif.cargando) return <p className="p-4">⏳ Cargando…</p>
+  if (calif.cargando) return <p className="p-4 text-slate-500">Cargando…</p>
 
-  const volver = (
-    <button className="text-blue-600 mb-2 print:hidden" onClick={() => ir({ tipo: 'grupos' })}>
-      ← Grupos
-    </button>
-  )
+  const volver = <Regresar texto="Grupos" onClick={() => ir({ tipo: 'grupos' })} />
 
   // Si el grupo todavía no tiene configuración, mostramos el asistente
   if (!calif.datos) {
@@ -64,11 +63,11 @@ export default function Calificaciones({ grupoId, pestana, ir }: Props) {
   return (
     <section>
       {volver}
-      <div className="flex flex-wrap items-center gap-2 mb-3">
-        <h2 className="text-lg font-semibold flex-1">Calificaciones · {calif.grupo?.nombre}</h2>
-        {pestana !== 'configurar' && pestana !== 'boletas' && datos.periodos.length > 0 && (
+      <TituloPantalla
+        detalle={calif.grupo?.nombre}
+        acciones={pestana !== 'configurar' && pestana !== 'boletas' && datos.periodos.length > 0 && (
           <select
-            className="border rounded-lg px-2 py-1 bg-white print:hidden"
+            className="border rounded-lg px-3 py-2 bg-white font-medium"
             value={periodoId}
             onChange={(e) => setPeriodo(Number(e.target.value))}
             aria-label="Periodo"
@@ -80,21 +79,11 @@ export default function Calificaciones({ grupoId, pestana, ir }: Props) {
             ))}
           </select>
         )}
-      </div>
+      >
+        Calificaciones
+      </TituloPantalla>
 
-      <nav className="flex gap-2 mb-4 overflow-x-auto print:hidden">
-        {pestanas.map((p) => (
-          <button
-            key={p.id}
-            onClick={() => ir({ tipo: 'calif', grupoId, pestana: p.id })}
-            className={`whitespace-nowrap rounded-full px-4 py-2 text-sm font-medium border ${
-              pestana === p.id ? 'bg-blue-600 text-white border-blue-600' : 'bg-white'
-            }`}
-          >
-            {p.texto}
-          </button>
-        ))}
-      </nav>
+      <Pestanas<PestanaCalif> opciones={pestanas} activa={pestana} elegir={(id) => ir({ tipo: 'calif', grupoId, pestana: id })} />
 
       {alumnos.length === 0 && pestana !== 'configurar' ? (
         <p className="text-slate-500">

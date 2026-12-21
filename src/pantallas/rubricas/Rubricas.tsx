@@ -17,6 +17,7 @@ import {
 } from '../../rubricas/datos'
 import EditorRubrica from './EditorRubrica'
 import type { Pantalla } from '../../App'
+import { Package, Plus } from 'lucide-react'
 
 // Qué estamos editando: una existente (id) o una nueva (borrador)
 type Edicion = { tipo: 'existente'; rubrica: Rubrica } | { tipo: 'nueva'; borrador: Omit<Rubrica, 'id' | 'creada'> }
@@ -62,7 +63,7 @@ export default function Rubricas({ ir }: { ir: (p: Pantalla) => void }) {
 
   return (
     <section>
-      <h2 className="text-lg font-semibold mb-1">📐 Mis rúbricas</h2>
+      <h2 className="text-2xl font-bold text-slate-900 mb-1">Mis rúbricas</h2>
       <p className="text-sm text-slate-500 mb-3">
         Una rúbrica describe qué se evalúa (criterios) y cómo se ve cada nivel de desempeño. Úsala en cualquier
         actividad de <b>Calificaciones</b>: eliges un nivel por criterio y la app calcula la nota sola.
@@ -70,10 +71,10 @@ export default function Rubricas({ ir }: { ir: (p: Pantalla) => void }) {
 
       <div className="flex flex-wrap gap-2 mb-4">
         <button
-          className="bg-blue-600 text-white rounded-lg px-4 py-2"
+          className="inline-flex items-center gap-1.5 bg-tinta hover:bg-blue-700 text-white font-semibold rounded-lg px-4 py-2"
           onClick={() => setEdicion({ tipo: 'nueva', borrador: rubricaVacia() })}
         >
-          ＋ Nueva rúbrica
+          <Plus size={18} /> Nueva rúbrica
         </button>
         <select
           className="border rounded-lg px-2 py-2 bg-white"
@@ -91,10 +92,10 @@ export default function Rubricas({ ir }: { ir: (p: Pantalla) => void }) {
           ))}
         </select>
         <button
-          className="border rounded-lg px-4 py-2 bg-white sm:ml-auto"
+          className="inline-flex items-center gap-1.5 font-semibold ring-1 ring-slate-300 rounded-lg px-4 py-2 bg-white hover:bg-slate-50 sm:ml-auto"
           onClick={() => ir({ tipo: 'compartir', volver: { tipo: 'rubricas' } })}
         >
-          📦 Compartir / recibir
+          <Package size={17} /> Compartir / recibir
         </button>
       </div>
 

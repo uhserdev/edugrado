@@ -170,7 +170,7 @@ export default function RecibirPaquete() {
 
       {p.rubricas.length > 0 && (
         <div className={caja}>
-          <h3 className="font-semibold">📐 Rúbricas</h3>
+          <h3 className="font-semibold">Rúbricas</h3>
           {p.rubricas.map((r, i) =>
             casilla('selR', i, r.nombre, `${r.criterios.length} criterio(s) · ${r.niveles.map((n) => n.nombre).join(' / ')}`, rev.repetidasR.has(i)),
           )}
@@ -179,14 +179,14 @@ export default function RecibirPaquete() {
 
       {p.plantillas.length > 0 && (
         <div className={caja}>
-          <h3 className="font-semibold">⭐ Plantillas de avisos</h3>
+          <h3 className="font-semibold">Plantillas de avisos</h3>
           {p.plantillas.map((t, i) => casilla('selT', i, t.nombre, t.texto.slice(0, 80), rev.repetidasT.has(i)))}
         </div>
       )}
 
       {p.planeaciones.length > 0 && (
         <div className={caja}>
-          <h3 className="font-semibold">📝 Planeaciones</h3>
+          <h3 className="font-semibold">Planeaciones</h3>
           {p.planeaciones.map((x, i) => casilla('selP', i, tituloDe(x), [DIAS[x.dia], x.materia].filter(Boolean).join(' · ')))}
           {rev.selP.size > 0 && (
             <div className="mt-2 pt-2 border-t space-y-2 text-sm">

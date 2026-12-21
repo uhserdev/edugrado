@@ -4,32 +4,24 @@ import Horario from './Horario'
 import Recordatorios from './Recordatorios'
 import MisPdf from './MisPdf'
 import Planeaciones from '../planeaciones/Planeaciones'
+import { AlarmClock, CalendarClock, FileText, NotebookPen } from 'lucide-react'
+import { Pestanas } from '../../ui/navegacion'
 
 type Props = { pestana: PestanaAgenda; ir: (p: Pantalla) => void }
 
-const pestanas: { id: PestanaAgenda; texto: string }[] = [
-  { id: 'horario', texto: '🕘 Horario' },
-  { id: 'planeaciones', texto: '📝 Planeaciones' }, // etapa 22
-  { id: 'recordatorios', texto: '⏰ Recordatorios' },
-  { id: 'pdf', texto: '📄 Mi agenda PDF' },
+// Etapa 32: íconos en vez de emojis
+const pestanas = [
+  { id: 'horario' as const, texto: 'Horario', icono: <CalendarClock size={17} /> },
+  { id: 'planeaciones' as const, texto: 'Planeaciones', icono: <NotebookPen size={17} /> }, // etapa 22
+  { id: 'recordatorios' as const, texto: 'Recordatorios', icono: <AlarmClock size={17} /> },
+  { id: 'pdf' as const, texto: 'Mi agenda PDF', icono: <FileText size={17} /> },
 ]
 
 export default function Agenda({ pestana, ir }: Props) {
   return (
     <section>
-      <nav className="flex gap-2 mb-4 overflow-x-auto">
-        {pestanas.map((p) => (
-          <button
-            key={p.id}
-            onClick={() => ir({ tipo: 'agenda', pestana: p.id })}
-            className={`whitespace-nowrap rounded-full px-4 py-2 text-sm font-medium border ${
-              pestana === p.id ? 'bg-blue-600 text-white border-blue-600' : 'bg-white'
-            }`}
-          >
-            {p.texto}
-          </button>
-        ))}
-      </nav>
+      <h2 className="mb-3 text-2xl font-bold text-slate-900">Agenda</h2>
+      <Pestanas<PestanaAgenda> opciones={pestanas} activa={pestana} elegir={(id) => ir({ tipo: 'agenda', pestana: id })} />
       {pestana === 'horario' && <Horario ir={ir} />}
       {pestana === 'planeaciones' && <Planeaciones ir={ir} />}
       {pestana === 'recordatorios' && <Recordatorios />}

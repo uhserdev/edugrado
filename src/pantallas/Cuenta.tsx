@@ -5,7 +5,9 @@
 // Etapa 31: rediseño (tarjetas, iconos y tu nombre).
 // Toda la lógica vive en nube/sync.ts y nube/acceso.ts.
 // ─────────────────────────────────────────────────────────────
-import { CloudOff, RefreshCw } from 'lucide-react'
+import { useState } from 'react'
+import { Check, CloudOff, Pencil, RefreshCw, X } from 'lucide-react'
+import { cambiarNombre } from '../nube/acceso'
 import { elegir, salir, sincronizar, useNube } from '../nube/sync'
 import { desactivarPush, pushActivo } from '../nube/push'
 import Notificaciones from './Notificaciones'
@@ -67,7 +69,8 @@ export default function Cuenta() {
             {iniciales(nube.nombre, nube.correo)}
           </div>
           <div className="min-w-0 flex-1">
-            <h2 className="truncate text-xl font-bold text-slate-900">{nube.nombre || 'Tu cuenta'}</h2>
+            {/* Etapa 32: escribir o corregir tu nombre */}
+            <Nombre nombre={nube.nombre} />
             <p className="truncate text-slate-600">{nube.correo}</p>
           </div>
         </div>
@@ -150,5 +153,70 @@ export default function Cuenta() {
         Al cerrar sesión tus datos se quedan en este aparato; solo se deja de sincronizar.
       </p>
     </section>
+  )
+}
+
+// Etapa 32: tu nombre, con un lápiz para cambiarlo. Sin nombre: "Agrega tu nombre".
+function Nombre({ nombre }: { nombre?: string }) {
+  const [editando, setEditando] = useState(false)
+  const [texto, setTexto] = useState('')
+  const [error, setError] = useState('')
+  const [esperando, setEsperando] = useState(false)
+
+  if (!editando)
+    return (
+      <div className="flex items-center gap-1.5">
+        <h2 className="truncate text-xl font-bold text-slate-900">{nombre || 'Tu cuenta'}</h2>
+        <button
+          className="inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-1 text-sm font-semibold text-blue-700 hover:bg-blue-50"
+          onClick={() => {
+            setTexto(nombre ?? '')
+            setError('')
+            setEditando(true)
+          }}
+          aria-label={nombre ? 'Cambiar tu nombre' : 'Agregar tu nombre'}
+        >
+          <Pencil size={15} />
+          {!nombre && 'Agrega tu nombre'}
+        </button>
+      </div>
+    )
+
+  return (
+    <form
+      className="space-y-1"
+      onSubmit={async (e) => {
+        e.preventDefault()
+        if (!texto.trim()) return setError('Escribe tu nombre.')
+        setEsperando(true)
+        try {
+          await cambiarNombre(texto)
+          setEditando(false)
+        } catch (err) {
+          setError(err instanceof Error ? err.message : String(err))
+        } finally {
+          setEsperando(false)
+        }
+      }}
+    >
+      <div className="flex items-center gap-1.5">
+        <input
+          autoFocus
+          aria-label="Tu nombre"
+          className="min-w-0 flex-1 rounded-lg border px-2.5 py-1.5 font-semibold"
+          placeholder="Ej. Mtra. Laura Gómez"
+          value={texto}
+          onChange={(e) => setTexto(e.target.value)}
+          maxLength={60}
+        />
+        <button disabled={esperando} className="rounded-lg bg-tinta p-2 text-white hover:bg-blue-700 disabled:opacity-50" aria-label="Guardar nombre">
+          <Check size={17} />
+        </button>
+        <button type="button" className="rounded-lg p-2 text-slate-500 hover:bg-slate-100" aria-label="Cancelar" onClick={() => setEditando(false)}>
+          <X size={17} />
+        </button>
+      </div>
+      {error && <p className="text-sm text-red-700">{error}</p>}
+    </form>
   )
 }

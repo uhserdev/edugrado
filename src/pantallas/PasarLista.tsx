@@ -4,6 +4,8 @@
 import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, hoy, type Estado } from '../db'
+import { BarChart3, CheckCheck } from 'lucide-react'
+import { Regresar, TituloPantalla } from '../ui/navegacion'
 import type { Pantalla } from '../App'
 
 type Props = { grupoId: number; ir: (p: Pantalla) => void }
@@ -59,38 +61,45 @@ export default function PasarLista({ grupoId, ir }: Props) {
 
   return (
     <section>
-      <button className="text-blue-600 mb-2" onClick={() => ir({ tipo: 'grupos' })}>
-        ← Grupos
-      </button>
-      <div className="flex items-center gap-2">
-        <h2 className="text-lg font-semibold flex-1">Lista de {grupo?.nombre}</h2>
-        {/* Etapa 16: acceso directo a los reportes */}
-        <button
-          className="text-sm border rounded-lg px-3 py-1"
-          onClick={() => ir({ tipo: 'asistencia', grupoId })}
-        >
-          📊 Reporte
-        </button>
-      </div>
+      <Regresar texto="Grupos" onClick={() => ir({ tipo: 'grupos' })} />
+      <TituloPantalla
+        detalle={grupo?.nombre}
+        acciones={
+          // Etapa 16: acceso directo a los reportes
+          <button
+            className="inline-flex items-center gap-1.5 text-sm font-semibold ring-1 ring-slate-300 rounded-lg px-3 py-2 bg-white hover:bg-slate-50"
+            onClick={() => ir({ tipo: 'asistencia', grupoId })}
+          >
+            <BarChart3 size={16} /> Reporte
+          </button>
+        }
+      >
+        Pasar lista
+      </TituloPantalla>
 
-      <div className="flex items-center gap-2 my-3">
+      <div className="flex flex-wrap items-center gap-2 mb-3">
         <input
           type="date"
-          className="border rounded-lg px-2 py-1"
+          aria-label="Fecha"
+          className="border rounded-lg px-3 py-2"
           value={fecha}
           onChange={(e) => setFecha(e.target.value)}
         />
         <button
-          className="ml-auto bg-green-600 text-white rounded-lg px-3 py-1 text-sm"
+          className="ml-auto inline-flex items-center gap-1.5 bg-green-700 hover:bg-green-800 text-white font-semibold rounded-lg px-3.5 py-2 text-sm"
           onClick={todosPresentes}
         >
-          Todos presentes
+          <CheckCheck size={17} /> Todos presentes
         </button>
       </div>
 
-      <p className="text-sm text-slate-600 mb-3">
-        ✅ {cuenta('presente')} · ❌ {cuenta('ausente')} · ⏰ {cuenta('tarde')} · 🕒 {cuenta('justificado')}
-        {alumnos?.length ?? 0}
+      {/* Etapa 32: conteo con puntos de color (antes emojis, y faltaba la "/" antes del total) */}
+      <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate-600 mb-3">
+        <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-green-600" />{cuenta('presente')} {cuenta('presente') === 1 ? 'presente' : 'presentes'}</span>
+        <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-red-600" />{cuenta('ausente')} {cuenta('ausente') === 1 ? 'falta' : 'faltas'}</span>
+        <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-amber-500" />{cuenta('tarde')} {cuenta('tarde') === 1 ? 'retardo' : 'retardos'}</span>
+        <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-blue-500" />{cuenta('justificado')} {cuenta('justificado') === 1 ? 'justificada' : 'justificadas'}</span>
+        <span className="ml-auto font-semibold text-slate-800">{registros?.length ?? 0} / {alumnos?.length ?? 0}</span>
       </p>
 
       {alumnos?.length === 0 && (
@@ -104,12 +113,12 @@ export default function PasarLista({ grupoId, ir }: Props) {
             <li key={a.id}>
               <button
                 onClick={() => tocar(a.id)}
-                className={`w-full text-left border-2 rounded-xl p-3 flex justify-between ${
+                className={`w-full text-left border-2 rounded-xl p-3.5 flex items-center justify-between ${
                   r ? estilo[r.estado] : 'bg-white border-slate-200'
                 }`}
               >
                 <span>{a.nombre}</span>
-                <span className="text-sm">{r ? r.estado : 'sin marcar'}</span>
+                <span className="text-sm font-semibold">{r ? { presente: 'Presente', ausente: 'Falta', tarde: 'Retardo', justificado: 'Justificada' }[r.estado] : <span className="font-normal text-slate-400">Sin marcar</span>}</span>
               </button>
             </li>
           )

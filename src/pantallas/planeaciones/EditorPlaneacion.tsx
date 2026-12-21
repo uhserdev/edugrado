@@ -15,6 +15,7 @@ import {
   guardarPlaneacion,
   type DatosPlaneacion,
 } from '../../planeaciones/datos'
+import { Regresar } from '../../ui/navegacion'
 
 type Props = {
   id?: number // planeación existente; sin id = nueva
@@ -153,10 +154,8 @@ export default function EditorPlaneacion({ id, base, salir, abrir }: Props) {
   return (
     <form onSubmit={guardar} className="space-y-4">
       <div className="flex items-center gap-2 flex-wrap">
-        <button type="button" className="text-blue-700" onClick={cancelar}>
-          ← Volver
-        </button>
-        <h2 className="text-lg font-semibold flex-1">📝 {id == null ? 'Nueva planeación' : 'Planeación'}</h2>
+        <div className="w-full"><Regresar onClick={cancelar} /></div>
+        <h2 className="text-2xl font-bold text-slate-900 flex-1">{id == null ? 'Nueva planeación' : 'Planeación'}</h2>
         <span className={`text-xs rounded-full px-2 py-0.5 ${av.clase}`}>{av.texto}</span>
       </div>
 
@@ -269,7 +268,7 @@ export default function EditorPlaneacion({ id, base, salir, abrir }: Props) {
       {/* ── Duplicar ── */}
       {copiar && (
         <section className="bg-blue-50 border border-blue-200 rounded-xl p-4 space-y-3">
-          <h3 className="font-semibold">📋 Copiar esta planeación a otra fecha</h3>
+          <h3 className="font-semibold">Copiar esta planeación a otra fecha</h3>
           <div className="grid sm:grid-cols-2 gap-3">
             <label className={etiqueta}>
               Fecha de la copia
