@@ -23,16 +23,26 @@ export function useAvisos(grupoId: number) {
     [grupoId],
   )
   const propias = useLiveQuery(() => db.plantillasAviso.toArray())
+  const diario = useLiveQuery(() => db.diario.where('grupoId').equals(grupoId).toArray(), [grupoId]) // etapa 29
 
   const infos = useMemo((): InfoAlumno[] => {
-    if (!asistencias || !contactos) return []
+    if (!asistencias || !contactos || !diario) return []
     const porAlumno = new Map<number, Asistencia[]>()
     for (const a of asistencias) porAlumno.set(a.alumnoId, [...(porAlumno.get(a.alumnoId) ?? []), a])
     const contacto = new Map(contactos.map((c) => [c.alumnoId, c]))
+    const fecha = hoy()
     return calif.alumnos.map((al) =>
-      infoAlumno(al, contacto.get(al.id), porAlumno.get(al.id) ?? [], calif.datos ?? null, calif.resultados?.get(al.id)),
+      infoAlumno(
+        al,
+        contacto.get(al.id),
+        porAlumno.get(al.id) ?? [],
+        calif.datos ?? null,
+        calif.resultados?.get(al.id),
+        diario.filter((e) => e.alumnoId === al.id),
+        fecha,
+      ),
     )
-  }, [calif.alumnos, calif.datos, calif.resultados, asistencias, contactos])
+  }, [calif.alumnos, calif.datos, calif.resultados, asistencias, contactos, diario])
 
   // Las de fábrica primero, luego las tuyas
   const plantillas: Plantilla[] = [
@@ -48,7 +58,7 @@ export function useAvisos(grupoId: number) {
     })),
   ]
 
-  const cargando = calif.cargando || !asistencias || !contactos || !historial
+  const cargando = calif.cargando || !asistencias || !contactos || !historial || !diario
   return {
     cargando,
     grupo: calif.grupo,

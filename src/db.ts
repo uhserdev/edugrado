@@ -10,12 +10,20 @@ import Dexie, { type EntityTable, type Table } from 'dexie'
 export interface Grupo {
   id: number
   nombre: string // ej. "3° B"
+  // Etapa 28 (cierre de ciclo). Campos opcionales: los grupos viejos no los traen.
+  archivado?: 0 | 1 // 1 = es de un ciclo que ya cerraste (solo consulta)
+  ciclo?: string // "2025-2026": el ciclo al que perteneció (al archivarlo)
+  siguienteId?: number // el grupo nuevo al que pasaron sus alumnos (ej. 3° B → 4° B)
 }
+
+// ¿El grupo es del ciclo actual? (los archivados no salen en Hoy, horario…)
+export const esActivo = (g: Grupo) => !g.archivado
 
 export interface Alumno {
   id: number
   grupoId: number // a qué grupo pertenece
   nombre: string
+  anteriorId?: number // Etapa 28: el mismo alumno en el ciclo pasado (su registro viejo)
 }
 
 export type Estado = 'presente' | 'ausente' | 'tarde' | 'justificado'
@@ -259,6 +267,23 @@ export interface PlantillaAviso {
   texto: string
 }
 
+// ── Diario de seguimiento (Etapa 29) ──────────────────────────
+
+// Qué clase de anotación es
+export type TipoDiario = 'logro' | 'conducta' | 'nota'
+
+// Una anotación con fecha sobre UN alumno: "Ayudó a un compañero",
+// "Llegó sin material por 3ª vez", "Dice que no ve bien el pizarrón"…
+export interface EntradaDiario {
+  id: number
+  grupoId: number
+  alumnoId: number
+  fecha: string // "2026-12-21"
+  tipo: TipoDiario
+  texto: string
+  enBoleta: 0 | 1 // 1 = sale en las observaciones de su boleta
+}
+
 // ── Nube (Etapa 18) ───────────────────────────────────────────
 
 // Un registro que borraste y que todavía hay que avisar a la nube.
@@ -292,6 +317,7 @@ export const db = new Dexie('EduGradoDB') as Dexie & {
   contactos: EntityTable<Contacto, 'alumnoId'>
   avisos: EntityTable<Aviso, 'id'>
   plantillasAviso: EntityTable<PlantillaAviso, 'id'>
+  diario: EntityTable<EntradaDiario, 'id'>
 }
 
 // 3) Indicamos qué campos se pueden buscar rápido.
@@ -375,6 +401,13 @@ db.version(8).stores({
   contactos: 'alumnoId, grupoId',
   avisos: '++id, grupoId, alumnoId, fecha',
   plantillasAviso: '++id',
+})
+
+// Versión 9 (Etapa 29): el diario de seguimiento por alumno.
+// (La etapa 27, respaldo, y la 28, cierre de ciclo, no necesitaron versión
+// nueva: los campos nuevos de grupos y alumnos no llevan índice.)
+db.version(9).stores({
+  diario: '++id, alumnoId, grupoId, fecha',
 })
 
 // Fecha de hoy en formato AAAA-MM-DD (hora local)

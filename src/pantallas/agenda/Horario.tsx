@@ -2,7 +2,7 @@
 // En teléfono se ve un día a la vez; en tablet/PC, toda la semana.
 import { useEffect, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { db, type Clase } from '../../db'
+import { db, esActivo, type Clase } from '../../db'
 import type { Pantalla } from '../../App'
 
 const DIAS = ['', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado']
@@ -165,7 +165,7 @@ export default function Horario({ ir }: { ir: (p: Pantalla) => void }) {
           <select className="w-full border rounded-lg px-2 py-2" value={form.grupoId ?? ''}
             onChange={(e) => setForm({ ...form, grupoId: e.target.value ? Number(e.target.value) : undefined })}>
             <option value="">— Grupo (opcional) —</option>
-            {grupos?.map((g) => <option key={g.id} value={g.id}>{g.nombre}</option>)}
+            {grupos?.filter((g) => esActivo(g) || g.id === form.grupoId).map((g) => <option key={g.id} value={g.id}>{g.nombre}</option>)}
           </select>
           <input className="w-full border rounded-lg px-3 py-2" placeholder="Materia o actividad (ej. Matemáticas)"
             value={form.titulo} onChange={(e) => setForm({ ...form, titulo: e.target.value })} />

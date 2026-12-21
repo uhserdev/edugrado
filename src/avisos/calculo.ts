@@ -3,7 +3,8 @@
 // no tocan la base de datos ni la pantalla, solo reciben datos y
 // devuelven un resultado. Por eso son fáciles de probar.
 // ─────────────────────────────────────────────────────────────
-import type { Alumno, Asistencia, Contacto, Tutor } from '../db'
+import type { Alumno, Asistencia, Contacto, EntradaDiario, Tutor } from '../db'
+import { masNuevaPrimero, textoParaAviso } from '../diario/calculo'
 import { contar } from '../asistencia/calculo'
 import { alertasDe, estadoDe, formatear, type DatosGrupo, type ResultadoAlumno } from '../calificaciones/calculo'
 import { VARIABLES_DE_ALUMNO, type Sugerencia } from './plantillas'
@@ -38,6 +39,8 @@ export interface InfoAlumno {
   destacado: boolean // promedio de 9 o más (o 90 en escala de 100)
   pendientes: string[] // nombres de trabajos con NE
   alertas: string[] // las mismas alertas de la pestaña 🚨 Alertas
+  diario: EntradaDiario[] // etapa 29: sus anotaciones, las más nuevas primero
+  conductaReciente: boolean // etapa 29: anotación de conducta en las últimas 2 semanas
 }
 
 export function infoAlumno(
@@ -46,6 +49,8 @@ export function infoAlumno(
   asistencias: Asistencia[], // solo las de este alumno
   datos: DatosGrupo | null, // calificaciones del grupo (null si no están configuradas)
   resultado: ResultadoAlumno | undefined,
+  diario: EntradaDiario[] = [], // etapa 29: solo las de este alumno
+  hoy = '', // "2026-12-21", para saber qué es "reciente"
 ): InfoAlumno {
   const c = contar(asistencias)
   const fechasFaltas = asistencias
@@ -86,7 +91,16 @@ export function infoAlumno(
     destacado,
     pendientes,
     alertas,
+    diario: [...diario].sort(masNuevaPrimero),
+    conductaReciente: !!hoy && diario.some((e) => e.tipo === 'conducta' && e.fecha >= hace14(hoy) && e.fecha <= hoy),
   }
+}
+
+// La fecha de hace 14 días ("2026-12-21" → "2026-12-07")
+function hace14(f: string): string {
+  const d = new Date(f + 'T12:00')
+  d.setDate(d.getDate() - 14)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
 // ¿A quién sugiere la app mandarle este tipo de aviso?
@@ -100,6 +114,8 @@ export function esSugerido(i: InfoAlumno, s: Sugerencia, minFaltas = 3): boolean
       return i.pendientes.length > 0
     case 'destacados':
       return i.destacado
+    case 'diario':
+      return i.conductaReciente
     case 'todos':
       return true
   }
@@ -111,6 +127,7 @@ export function plantillaSugerida(i: InfoAlumno): string {
   if (esSugerido(i, 'faltas')) return 'faltas'
   if (esSugerido(i, 'calificaciones')) return 'calificaciones'
   if (esSugerido(i, 'tareas')) return 'tareas'
+  if (esSugerido(i, 'diario')) return 'seguimiento' // etapa 29
   if (esSugerido(i, 'destacados')) return 'felicitacion'
   return 'general'
 }
@@ -180,6 +197,7 @@ export function valoresDe(
     retardos: String(i.retardos),
     promedio: i.promedio ?? 'sin calificaciones aún',
     pendientes: i.pendientes.length ? enLista(i.pendientes.slice(0, 8)) : 'ninguno',
+    diario: i.diario.length ? textoParaAviso(i.diario) : '[no hay anotaciones en su diario]',
     fecha: fechaBonita(general.hoy, true),
     docente: general.docente || '[tu nombre]',
     escuela: general.escuela,

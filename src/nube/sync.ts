@@ -63,6 +63,11 @@ interface Memoria {
   listo: boolean // ya se hizo la primera sincronización en este dispositivo
   cursor: string // hasta qué momento ya bajamos cambios (hora del servidor)
   ultima?: number
+  // Etapa 29: las tablas que esta versión de la app ya conocía al bajar.
+  // Si una versión nueva trae una tabla nueva (ej. "diario"), lo de esa tabla
+  // que otro aparato subió ANTES se habría saltado; por eso, la primera vez
+  // que aparece una tabla nueva, bajamos todo desde el principio (una sola vez).
+  conocidas?: string[]
 }
 let usuarioId: string | null = null
 const claveMemoria = () => `edugrado:nube:${usuarioId}`
@@ -121,7 +126,10 @@ export async function sincronizar(): Promise<void> {
     // Así, cuando otro aparato vea "hay versión nueva", el PDF ya estará arriba.
     let errorPdf = await pasoPdf(() => subirPdfs(usuarioId!, (pdf) => cambiar({ pdf })))
     await subir()
+    const conocidas = new Set(memoria.conocidas ?? [])
+    if (TABLAS_SINC.some((t) => !conocidas.has(t))) memoria.cursor = '1970-01-01T00:00:00Z'
     await bajar(memoria)
+    memoria.conocidas = [...TABLAS_SINC]
     errorPdf ??= await pasoPdf(() => bajarPdfs(usuarioId!, (pdf) => cambiar({ pdf })))
     memoria.ultima = Date.now()
     guardarMemoria(memoria)

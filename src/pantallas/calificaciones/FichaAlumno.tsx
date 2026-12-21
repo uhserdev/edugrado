@@ -9,11 +9,20 @@ import type { CalifListo } from '../../calificaciones/datos'
 import { claseEstado, textoEstado, textoNecesita } from './colores'
 import Modal from './Modal'
 import { descargarBoletas, mapaObservaciones } from '../../reportes/generar'
+import DiarioResumen from '../diario/DiarioResumen'
 
-// Etapa 26: "avisar" abre los avisos para padres con este alumno ya elegido
-type Props = { calif: CalifListo; alumnoId: number; periodoId?: number; cerrar: () => void; avisar?: () => void }
+// Etapa 26: "avisar" abre los avisos para padres con este alumno ya elegido.
+// Etapa 29: "verDiario" abre su diario de seguimiento.
+type Props = {
+  calif: CalifListo
+  alumnoId: number
+  periodoId?: number
+  cerrar: () => void
+  avisar?: () => void
+  verDiario?: () => void
+}
 
-export default function FichaAlumno({ calif, alumnoId, periodoId, cerrar, avisar }: Props) {
+export default function FichaAlumno({ calif, alumnoId, periodoId, cerrar, avisar, verDiario }: Props) {
   const { datos, alumnos, resultados } = calif
   const { cfg } = datos
   const alumno = alumnos.find((a) => a.id === alumnoId)
@@ -77,6 +86,9 @@ export default function FichaAlumno({ calif, alumnoId, periodoId, cerrar, avisar
             📄 Boleta PDF
           </button>
         </div>
+
+        {/* Etapa 29: lo último de su diario */}
+        {verDiario && <DiarioResumen alumnoId={alumnoId} abrir={verDiario} />}
 
         {alertas.length > 0 && (
           <div className="flex flex-wrap gap-1">

@@ -7,7 +7,7 @@
 // ─────────────────────────────────────────────────────────────
 import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { db, hoy } from '../../db'
+import { db, esActivo, hoy } from '../../db'
 import { sumarDias } from '../../inicio/resumen'
 import { lunesDe, nombreSemana, tituloDe } from '../../planeaciones/calculo'
 import { firmaPlantilla, firmaRubrica, leerEntrada, resumenPaquete, type Paquete } from '../../compartir/paquete'
@@ -208,7 +208,7 @@ export default function RecibirPaquete() {
                   onChange={(e) => setGrupoId(e.target.value ? Number(e.target.value) : undefined)}
                 >
                   <option value="">(sin grupo)</option>
-                  {(grupos ?? []).map((g) => (
+                  {(grupos ?? []).filter(esActivo).map((g) => (
                     <option key={g.id} value={g.id}>
                       {g.nombre}
                     </option>

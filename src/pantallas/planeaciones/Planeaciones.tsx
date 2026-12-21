@@ -6,7 +6,7 @@
 // ─────────────────────────────────────────────────────────────
 import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { db, hoy, type Planeacion } from '../../db'
+import { db, esActivo, hoy, type Planeacion } from '../../db'
 import type { Pantalla } from '../../App'
 import { sumarDias } from '../../inicio/resumen'
 import { avance, datosDeClase, diasDeSemana, lunesDe, nombreSemana, organizarDia, tituloDe } from '../../planeaciones/calculo'
@@ -95,7 +95,7 @@ export default function Planeaciones({ ir }: Props) {
           onChange={(e) => setGrupoId(e.target.value ? Number(e.target.value) : undefined)}
         >
           <option value="">Todos los grupos</option>
-          {grupos.map((g) => (
+          {grupos.filter((g) => esActivo(g) || g.id === grupoId).map((g) => (
             <option key={g.id} value={g.id}>
               {g.nombre}
             </option>

@@ -13,9 +13,12 @@ import Calificaciones from './pantallas/calificaciones/Calificaciones'
 import ReporteAsistencia from './pantallas/asistencia/ReporteAsistencia'
 import Rubricas from './pantallas/rubricas/Rubricas'
 import Cuenta from './pantallas/Cuenta'
+import Respaldo from './pantallas/Respaldo'
 import EditorPlaneacion from './pantallas/planeaciones/EditorPlaneacion'
 import Avisos, { type PestanaAvisos } from './pantallas/avisos/Avisos'
 import Compartir from './pantallas/compartir/Compartir'
+import CierreCiclo from './pantallas/ciclo/CierreCiclo'
+import Diario from './pantallas/diario/Diario'
 import type { Planeacion } from './db'
 import { useNube } from './nube/sync'
 import { useAvisos } from './pantallas/agenda/avisos'
@@ -43,6 +46,9 @@ export type Pantalla =
   // Etapa 22: una planeación. Sin id = nueva (con datos de "base").
   // "volver" = a qué pantalla regresar (la Agenda o el panel Hoy).
   | { tipo: 'compartir'; volver: Pantalla } // compartir con otros docentes (etapa 25)
+  | { tipo: 'ciclo' } // cerrar el ciclo escolar (etapa 28)
+  // Diario de seguimiento de un grupo (etapa 29). Con alumnoId: solo ese alumno.
+  | { tipo: 'diario'; grupoId: number; alumnoId?: number; volver?: Pantalla }
   | { tipo: 'planeacion'; id?: number; base?: Partial<Planeacion> & { fecha: string }; volver: Pantalla }
 
 // Etapa 26: la notificación "te falta pasar lista" abre la app con
@@ -117,7 +123,7 @@ export default function App() {
         </button>
       </header>
 
-      <main className={`${ancha ? 'max-w-6xl' : pantalla.tipo === 'planeacion' || pantalla.tipo === 'avisos' || pantalla.tipo === 'compartir' ? 'max-w-3xl' : 'max-w-2xl'} mx-auto p-4 print:p-0`}>
+      <main className={`${ancha ? 'max-w-6xl' : pantalla.tipo === 'planeacion' || pantalla.tipo === 'avisos' || pantalla.tipo === 'compartir' || pantalla.tipo === 'ciclo' || pantalla.tipo === 'diario' ? 'max-w-3xl' : 'max-w-2xl'} mx-auto p-4 print:p-0`}>
         {pantalla.tipo === 'inicio' && <Inicio ir={setPantalla} />}
         {pantalla.tipo === 'grupos' && <Grupos ir={setPantalla} />}
         {pantalla.tipo === 'alumnos' && (
@@ -144,9 +150,24 @@ export default function App() {
             ir={setPantalla}
           />
         )}
+        {pantalla.tipo === 'ciclo' && <CierreCiclo ir={setPantalla} />}
+        {pantalla.tipo === 'diario' && (
+          <Diario
+            key={`${pantalla.grupoId}-${pantalla.alumnoId ?? ''}`}
+            grupoId={pantalla.grupoId}
+            alumnoId={pantalla.alumnoId}
+            volver={pantalla.volver}
+            ir={setPantalla}
+          />
+        )}
         {pantalla.tipo === 'rubricas' && <Rubricas ir={setPantalla} />}
         {pantalla.tipo === 'compartir' && <Compartir volver={pantalla.volver} ir={setPantalla} />}
-        {pantalla.tipo === 'cuenta' && <Cuenta />}
+        {pantalla.tipo === 'cuenta' && (
+          <>
+            <Cuenta />
+            <Respaldo /> {/* etapa 27: respaldo en archivo, con o sin cuenta */}
+          </>
+        )}
         {pantalla.tipo === 'agenda' && <Agenda pestana={pantalla.pestana} ir={setPantalla} />}
         {pantalla.tipo === 'planeacion' && (
           <EditorPlaneacion

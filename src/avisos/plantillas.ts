@@ -10,7 +10,8 @@
 // ─────────────────────────────────────────────────────────────
 
 // Para qué alumnos sugiere la app cada plantilla (botón "Elegir sugeridos")
-export type Sugerencia = 'faltas' | 'calificaciones' | 'tareas' | 'destacados' | 'todos'
+// 'diario' (etapa 29) = con anotaciones de conducta en las últimas 2 semanas
+export type Sugerencia = 'faltas' | 'calificaciones' | 'tareas' | 'destacados' | 'diario' | 'todos'
 
 export interface Plantilla {
   id: string // "faltas", o "propia-15" para las tuyas
@@ -33,6 +34,7 @@ export const VARIABLES: { clave: string; ayuda: string }[] = [
   { clave: 'retardos', ayuda: 'Total de retardos' },
   { clave: 'promedio', ayuda: 'Promedio general del alumno' },
   { clave: 'pendientes', ayuda: 'Trabajos que no entregó (NE)' },
+  { clave: 'diario', ayuda: 'Sus 3 anotaciones más recientes del diario' },
   { clave: 'fecha', ayuda: 'La fecha de hoy' },
   { clave: 'docente', ayuda: 'Tu nombre (de "Datos de la escuela")' },
   { clave: 'escuela', ayuda: 'Nombre de la escuela' },
@@ -40,7 +42,7 @@ export const VARIABLES: { clave: string; ayuda: string }[] = [
 
 // Huecos que cambian de alumno en alumno. Si un texto no usa ninguno,
 // es el mismo para todos y se puede mandar UN correo con copia oculta.
-export const VARIABLES_DE_ALUMNO = ['tutor', 'alumno', 'nombre', 'faltas', 'fechasFaltas', 'retardos', 'promedio', 'pendientes']
+export const VARIABLES_DE_ALUMNO = ['tutor', 'alumno', 'nombre', 'faltas', 'fechasFaltas', 'retardos', 'promedio', 'pendientes', 'diario']
 
 const firma = '\n\nAtentamente,\n{docente}\n{escuela}'
 
@@ -101,6 +103,18 @@ export const PLANTILLAS: Plantilla[] = [
     texto:
       'Estimado(a) {tutor}:\n\nQuiero felicitarle porque {alumno} ha tenido un excelente desempeño en {grupo}, ' +
       'con un promedio de {promedio}. Su esfuerzo se nota. ¡Gracias por su apoyo en casa!' +
+      firma,
+  },
+  // Etapa 29: con lo que anotaste en su diario
+  {
+    id: 'seguimiento',
+    nombre: 'Seguimiento (diario)',
+    icono: '📓',
+    sugerir: 'diario',
+    asunto: 'Seguimiento de {alumno}',
+    texto:
+      'Estimado(a) {tutor}:\n\nLe comparto algunas observaciones recientes de {alumno} en {grupo}:\n\n{diario}\n\n' +
+      'Le agradeceré platicarlo con él/ella en casa. Quedo a sus órdenes si desea comentarlo.' +
       firma,
   },
   {

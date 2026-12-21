@@ -24,10 +24,11 @@ export default function Alumnos({ grupoId, ir }: Props) {
   }
 
   async function borrar(id: number) {
-    if (!confirm('¿Eliminar este alumno? También se borran sus calificaciones, sus contactos y sus avisos.')) return
+    if (!confirm('¿Eliminar este alumno? También se borran sus calificaciones, sus contactos, sus avisos y su diario.')) return
     // Etapa 15: borramos también sus calificaciones y participaciones
-    const tablas = [db.alumnos, db.notas, db.participaciones, db.evalRubricas, db.contactos, db.avisos]
+    const tablas = [db.alumnos, db.notas, db.participaciones, db.evalRubricas, db.contactos, db.avisos, db.diario]
     await db.transaction('rw', tablas, async () => {
+      await db.diario.where('alumnoId').equals(id).delete() // etapa 29
       await db.contactos.delete(id) // etapa 23
       await db.avisos.where('alumnoId').equals(id).delete()
       await db.notas.where('alumnoId').equals(id).delete()
@@ -60,6 +61,14 @@ export default function Alumnos({ grupoId, ir }: Props) {
           <li key={a.id} className="p-3 flex items-center">
             <span className="w-8 text-slate-400">{i + 1}.</span>
             <span className="flex-1">{a.nombre}</span>
+            {/* Etapa 29: su diario de seguimiento */}
+            <button
+              className="text-sm mr-3"
+              title={`Diario de ${a.nombre}`}
+              onClick={() => ir({ tipo: 'diario', grupoId, alumnoId: a.id, volver: { tipo: 'alumnos', grupoId } })}
+            >
+              📓
+            </button>
             <button className="text-red-500 text-sm" onClick={() => borrar(a.id)}>
               Quitar
             </button>

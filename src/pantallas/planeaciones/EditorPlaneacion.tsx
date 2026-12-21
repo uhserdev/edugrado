@@ -5,7 +5,7 @@
 // ─────────────────────────────────────────────────────────────
 import { useEffect, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { db, hoy, type Planeacion } from '../../db'
+import { db, esActivo, hoy, type Planeacion } from '../../db'
 import { sumarDias } from '../../inicio/resumen'
 import { avance, datosDeClase, diaSemana, minutos, planeacionVacia } from '../../planeaciones/calculo'
 import {
@@ -188,7 +188,7 @@ export default function EditorPlaneacion({ id, base, salir, abrir }: Props) {
               onChange={(e) => poner({ grupoId: e.target.value ? Number(e.target.value) : undefined })}
             >
               <option value="">— Sin grupo —</option>
-              {grupos.map((g) => (
+              {grupos.filter((g) => esActivo(g) || g.id === form.grupoId).map((g) => (
                 <option key={g.id} value={g.id}>
                   {g.nombre}
                 </option>

@@ -4,6 +4,9 @@
 // varios o de todo el grupo (un PDF con una hoja por alumno).
 // ─────────────────────────────────────────────────────────────
 import { useState } from 'react'
+import { useLiveQuery } from 'dexie-react-hooks'
+import { db } from '../../db'
+import { paraBoleta } from '../../diario/calculo'
 import { estadoDe, formatear } from '../../calificaciones/calculo'
 import type { CalifListo } from '../../calificaciones/datos'
 import { guardarEncabezado, leerEncabezado, type Encabezado } from '../../reportes/encabezado'
@@ -33,6 +36,8 @@ export default function Boletas({ calif, verAlumno }: Props) {
   const [elegidos, setElegidos] = useState<Set<number>>(new Set())
   const [conDesglose, setConDesglose] = useState(true)
   const [ocupado, setOcupado] = useState<string | null>(null)
+  // Etapa 29: anotaciones del diario que saldrán en cada boleta
+  const delDiario = useLiveQuery(async () => paraBoleta(await db.diario.where('grupoId').equals(grupoId).toArray()), [grupoId])
 
   function cambiar(campo: keyof Encabezado, valor: string) {
     const nuevo = { ...enc, [campo]: valor }
@@ -143,13 +148,18 @@ export default function Boletas({ calif, verAlumno }: Props) {
                 value={obs[a.id] ?? ''}
                 onChange={(e) => cambiarObs(a.id, e.target.value)}
               />
+              {(delDiario?.get(a.id)?.length ?? 0) > 0 && (
+                <p className="w-full text-xs text-slate-500">
+                  📓 También sale de su diario: {delDiario!.get(a.id)!.join(' ')}
+                </p>
+              )}
             </li>
           )
         })}
       </ul>
       <p className="text-xs text-slate-500">
         La boleta también incluye sola: situación (aprobado / en riesgo), cuánto necesita para aprobar,
-        las alertas y la asistencia de cada periodo con fechas.
+        las alertas, la asistencia de cada periodo con fechas y las anotaciones del 📓 diario marcadas con 🧾.
       </p>
     </div>
   )

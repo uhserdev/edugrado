@@ -39,6 +39,7 @@ export const TABLAS_SINC = [
   'contactos', // etapa 23
   'avisos',
   'plantillasAviso',
+  'diario', // etapa 29
 ] as const
 
 // Campos que agregamos a cada registro sincronizado
@@ -121,6 +122,9 @@ for (const nombre of TABLAS_SINC) {
 
   t.hook('deleting', function (_llave, fila, tx) {
     if (deLaNube.has(tx) || enActualizacion(tx)) return
+    // Etapa 27: si borras algo que no existe (ej. los contactos de un alumno que
+    // no tenía), Dexie llama aquí sin registro. No hay nada que anotar.
+    if (!fila) return
     const clave = claveTexto(t, fila)
     const mod = Date.now()
     // Se anota cuando la transacción termina bien (si falla, no se borró nada)

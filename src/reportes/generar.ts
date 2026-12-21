@@ -4,7 +4,8 @@
 // se descargan solo la primera vez que alguien pide un PDF, así la
 // app abre más rápido.
 // ─────────────────────────────────────────────────────────────
-import type { Alumno } from '../db'
+import { db, type Alumno } from '../db'
+import { paraBoleta } from '../diario/calculo'
 import type { CalifListo } from '../calificaciones/datos'
 import { entregarArchivo } from '../archivos'
 import { leerEncabezado } from './encabezado'
@@ -16,11 +17,14 @@ export async function descargarBoletas(
 ) {
   if (!calif.grupo || alumnos.length === 0) return
   const { crearBoletas } = await import('./boleta')
+  // Etapa 29: lo del diario marcado "🧾 en boleta" va en sus observaciones
+  const diario = paraBoleta(await db.diario.where('alumnoId').anyOf(alumnos.map((a) => a.id)).toArray())
   const blob = await crearBoletas(alumnos, {
     grupo: calif.grupo,
     datos: calif.datos,
     resultados: calif.resultados,
     encabezado: leerEncabezado(),
+    diario,
     ...opciones,
   })
   const nombre =

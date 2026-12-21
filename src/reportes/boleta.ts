@@ -28,6 +28,7 @@ export interface OpcionesBoleta {
   resultados: Map<number, ResultadoAlumno>
   encabezado: Encabezado
   observaciones?: Map<number, string> // texto libre del docente por alumno
+  diario?: Map<number, string[]> // etapa 29: anotaciones del diario marcadas 🧾
   conDesglose: boolean // mostrar el % logrado en cada criterio
 }
 
@@ -184,6 +185,7 @@ function dibujarBoleta(h: Hoja, alumno: Alumno, r: ResultadoAlumno, o: OpcionesB
   }
   const propia = o.observaciones?.get(alumno.id)?.trim()
   if (propia) obs.push(propia)
+  for (const t of o.diario?.get(alumno.id) ?? []) obs.push(t) // etapa 29
   if (obs.length === 0) obs.push('Sin observaciones.')
   for (const t of obs) h.parrafo(`• ${t}`, { tam: 9.5 })
 

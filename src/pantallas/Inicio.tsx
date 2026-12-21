@@ -7,7 +7,10 @@
 // ─────────────────────────────────────────────────────────────
 import { useEffect, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { db, hoy, horaActual, type Recordatorio } from '../db'
+import { db, esActivo, hoy, horaActual, type Recordatorio } from '../db'
+import { useNube } from '../nube/sync'
+import { ultimoRespaldo } from '../respaldo/datos'
+import { diasDesde } from '../respaldo/formato'
 import type { Pantalla } from '../App'
 import {
   alertasPorGrupo,
@@ -56,9 +59,14 @@ function Tarjeta({ titulo, accion, children }: { titulo: string; accion?: React.
 
 export default function Inicio({ ir }: Props) {
   const reloj = useReloj()
+  // Etapa 27: sin cuenta en la nube, te recordamos descargar un respaldo cada 30 días
+  const nube = useNube()
+  const sinNube = nube.fase === 'sin-config' || nube.fase === 'sin-sesion'
+  const [diasRespaldo] = useState(() => diasDesde(ultimoRespaldo(), Date.now()))
 
   const clases = useLiveQuery(() => db.clases.toArray())
-  const grupos = useLiveQuery(() => db.grupos.orderBy('nombre').toArray())
+  // Etapa 28: solo los grupos del ciclo actual (los archivados no salen aquí)
+  const grupos = useLiveQuery(async () => (await db.grupos.orderBy('nombre').toArray()).filter(esActivo))
   const recordatorios = useLiveQuery(() => db.recordatorios.toArray())
   // Las asistencias de HOY (de todos los grupos)
   const asistHoy = useLiveQuery(() => db.asistencias.where('fecha').equals(reloj.fecha).toArray(), [reloj.fecha])
@@ -86,7 +94,7 @@ export default function Inicio({ ir }: Props) {
         db.asistencias.where('grupoId').equals(g).toArray(),
         db.participaciones.where('grupoId').equals(g).toArray(),
       ])
-      if (!grupo || alumnos.length === 0 || periodos.length === 0) continue
+      if (!grupo || grupo.archivado || alumnos.length === 0 || periodos.length === 0) continue
       const r = alertasPorGrupo(grupo, alumnos, {
         cfg, periodos, criterios, actividades, notas, asistencias, participaciones,
       })
@@ -392,6 +400,19 @@ export default function Inicio({ ir }: Props) {
           </ul>
         )}
       </Tarjeta>
+
+      {/* Etapa 27: recordatorio de respaldo (solo si no tienes cuenta en la nube) */}
+      {sinNube && grupos.length > 0 && (diasRespaldo == null || diasRespaldo >= 30) && (
+        <div className="bg-slate-100 rounded-xl p-3 text-sm flex flex-wrap items-center gap-2">
+          <span className="flex-1">
+            💾 {diasRespaldo == null ? 'Aún no descargas un respaldo de tus datos.' : `Tu último respaldo fue hace ${diasRespaldo} días.`}{' '}
+            Sin cuenta, tus datos solo viven en este aparato.
+          </span>
+          <button className="border bg-white rounded-lg px-3 py-1" onClick={() => ir({ tipo: 'cuenta' })}>
+            Respaldar
+          </button>
+        </div>
+      )}
     </div>
   )
 }
