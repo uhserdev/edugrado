@@ -127,6 +127,7 @@ export function tituloDe(p: Pick<Planeacion, 'tema' | 'materia'>): string {
 export interface CopiaSemana {
   nuevas: Omit<Planeacion, 'id'>[] // listas para guardar
   yaExisten: number // las que NO se copian porque en destino ya hay una
+  enDiaLibre: number // etapa 33: las que NO se copian porque ese día no hay clases
 }
 
 // ¿Dos planeaciones del MISMO día son "la misma clase"?
@@ -142,17 +143,21 @@ const mismaClase = (a: Planeacion | Omit<Planeacion, 'id'>, b: Planeacion) =>
 //   clases: tu horario actual (si una clase ya no existe, la copia queda "suelta")
 // Cada copia cae el mismo día de la semana (lunes → lunes), sin marcar como
 // impartida y sin observaciones (esas son de la clase que ya diste).
+// Etapa 33: "libre" dice si una fecha es día sin clase (festivo, vacaciones…);
+// lo que caería ese día no se copia.
 export function copiarSemana(
   origen: Planeacion[],
   lunesOrigen: string,
   lunesDestino: string,
   enDestino: Planeacion[],
   clases: Clase[],
+  libre: (fecha: string) => boolean = () => false,
 ): CopiaSemana {
   const dias = Math.round((new Date(lunesDestino + 'T12:00').getTime() - new Date(lunesOrigen + 'T12:00').getTime()) / 864e5)
   const existentes = new Set(clases.map((c) => c.id))
   const nuevas: Omit<Planeacion, 'id'>[] = []
   let yaExisten = 0
+  let enDiaLibre = 0
   const ordenadas = [...origen].sort(
     (a, b) => a.fecha.localeCompare(b.fecha) || (a.horaInicio ?? '99').localeCompare(b.horaInicio ?? '99'),
   )
@@ -160,9 +165,13 @@ export function copiarSemana(
     const { id: _id, ...resto } = p
     const copia: Omit<Planeacion, 'id'> = { ...resto, fecha: sumarDias(p.fecha, dias), impartida: 0, observaciones: '' }
     if (copia.claseId != null && !existentes.has(copia.claseId)) delete copia.claseId // la clase ya no existe
+    if (libre(copia.fecha)) {
+      enDiaLibre++
+      continue
+    }
     const choca = enDestino.some((d) => d.fecha === copia.fecha && mismaClase(copia, d))
     if (choca) yaExisten++
     else nuevas.push(copia)
   }
-  return { nuevas, yaExisten }
+  return { nuevas, yaExisten, enDiaLibre }
 }

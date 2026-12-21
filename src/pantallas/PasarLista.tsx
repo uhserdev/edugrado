@@ -4,11 +4,13 @@
 import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, hoy, type Estado } from '../db'
-import { BarChart3, CheckCheck } from 'lucide-react'
+import { BarChart3, CheckCheck, Palmtree } from 'lucide-react'
+import { useCalendario } from '../calendario/datos'
+import { diaLibre } from '../calendario/calculo'
 import { Regresar, TituloPantalla } from '../ui/navegacion'
 import type { Pantalla } from '../App'
 
-type Props = { grupoId: number; ir: (p: Pantalla) => void }
+type Props = { grupoId: number; fecha?: string; ir: (p: Pantalla) => void }
 
 const siguiente: Record<Estado, Estado> = {
   presente: 'ausente',
@@ -24,8 +26,8 @@ const estilo: Record<Estado, string> = {
   justificado: 'bg-blue-100 border-blue-500 text-blue-800',
 }
 
-export default function PasarLista({ grupoId, ir }: Props) {
-  const [fecha, setFecha] = useState(hoy())
+export default function PasarLista({ grupoId, fecha: fechaInicial, ir }: Props) {
+  const [fecha, setFecha] = useState(fechaInicial ?? hoy())
   const grupo = useLiveQuery(() => db.grupos.get(grupoId), [grupoId])
   const alumnos = useLiveQuery(
     () => db.alumnos.where('grupoId').equals(grupoId).sortBy('nombre'),
@@ -36,6 +38,10 @@ export default function PasarLista({ grupoId, ir }: Props) {
     () => db.asistencias.where({ grupoId, fecha }).toArray(),
     [grupoId, fecha],
   )
+
+  // Etapa 33: ¿la fecha elegida es día sin clase? (vacaciones, festivo…)
+  const calendario = useCalendario()
+  const libre = calendario ? diaLibre(fecha, calendario) : null
 
   // Busca el registro de un alumno (si ya se marcó)
   const registroDe = (alumnoId: number) => registros?.find((r) => r.alumnoId === alumnoId)
@@ -92,6 +98,17 @@ export default function PasarLista({ grupoId, ir }: Props) {
           <CheckCheck size={17} /> Todos presentes
         </button>
       </div>
+
+      {/* Etapa 33: aviso si es día sin clase (no lo impide: a veces hay clases de recuperación) */}
+      {libre && (
+        <div role="status" className="mb-3 flex items-start gap-2.5 rounded-lg bg-emerald-50 px-3 py-2.5 text-sm text-emerald-900 ring-1 ring-emerald-200">
+          <Palmtree size={18} className="mt-0.5 shrink-0" />
+          <span>
+            <b>Este día no hay clases</b> según tu calendario ({libre.nombre}). Si de todos modos diste clase, puedes pasar lista
+            normalmente.
+          </span>
+        </div>
+      )}
 
       {/* Etapa 32: conteo con puntos de color (antes emojis, y faltaba la "/" antes del total) */}
       <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate-600 mb-3">

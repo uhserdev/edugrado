@@ -4,6 +4,7 @@
 // tus recordatorios y qué alumnos necesitan atención.
 // Solo LEE datos: no guarda nada nuevo (salvo palomear un recordatorio).
 // Etapa 26: "Faltaron hoy" y botones ✉️ para avisar a los papás.
+// Etapa 33: respeta el calendario escolar (días sin clase).
 // ─────────────────────────────────────────────────────────────
 import { useEffect, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
@@ -20,11 +21,18 @@ import {
   proximaClase,
   resumenRecordatorios,
   saludo,
+  sumarDias,
   type AlertasGrupo,
   type EstadoClase,
 } from '../inicio/resumen'
 import { datosDeClase, organizarDia, tituloDe } from '../planeaciones/calculo'
-import { AlarmClock, ClipboardList, Clock3, HardDriveDownload, TriangleAlert, UserX } from 'lucide-react'
+import { AlarmClock, CalendarRange, ClipboardList, Clock3, HardDriveDownload, Palmtree, TriangleAlert, UserX } from 'lucide-react'
+import { useCalendario } from '../calendario/datos'
+import { diaLibre, fechaLarga as diaConNombre, proximosLibres, rangoTexto, regresoAClases, resumenCiclo } from '../calendario/calculo'
+import { PUNTO } from '../calendario/colores'
+
+// Etapa 33: si cierras la sugerencia de cargar el calendario, no vuelve a salir
+const NO_SUGERIR_CALENDARIO = 'edugrado-no-sugerir-calendario'
 
 type Props = { ir: (p: Pantalla) => void }
 
@@ -68,6 +76,8 @@ export default function Inicio({ ir }: Props) {
   const [diasRespaldo] = useState(() => diasDesde(ultimoRespaldo(), Date.now()))
 
   const clases = useLiveQuery(() => db.clases.toArray())
+  const calendario = useCalendario() // etapa 33
+  const [sugerirCal, setSugerirCal] = useState(() => localStorage.getItem(NO_SUGERIR_CALENDARIO) !== '1')
   // Etapa 28: solo los grupos del ciclo actual (los archivados no salen aquí)
   const grupos = useLiveQuery(async () => (await db.grupos.orderBy('nombre').toArray()).filter(esActivo))
   const recordatorios = useLiveQuery(() => db.recordatorios.toArray())
@@ -106,7 +116,7 @@ export default function Inicio({ ir }: Props) {
     return lista.sort((a, b) => b.altas - a.altas || b.medias - a.medias)
   })
 
-  if (!clases || !grupos || !recordatorios || !asistHoy || !alumnos || !avisadosHoy || !alertas || !planesHoy)
+  if (!clases || !grupos || !recordatorios || !asistHoy || !alumnos || !avisadosHoy || !alertas || !planesHoy || !calendario)
     return <p className="p-6">⏳ Cargando…</p>
   // Ids de los grupos que ya tienen al menos una asistencia HOY
   const conLista = new Set(asistHoy.map((a) => a.grupoId))
@@ -129,9 +139,15 @@ export default function Inicio({ ir }: Props) {
       </div>
     )
 
-  const hoyClases = clasesDeHoy(clases, reloj.dia, reloj.hora, conLista)
+  // Etapa 33: ¿hoy es día sin clase? Entonces no hay "clases de hoy" ni listas pendientes.
+  const libreHoy = diaLibre(reloj.fecha, calendario)
+  const hoyClases = libreHoy ? [] : clasesDeHoy(clases, reloj.dia, reloj.hora, conLista)
   const pendientes = listasPendientes(hoyClases, grupos)
-  const proxima = hoyClases.length === 0 ? proximaClase(clases, reloj.dia) : null
+  const proxima = hoyClases.length === 0 ? proximaClase(clases, reloj.fecha, (f) => !!diaLibre(f, calendario)) : null
+  const regreso = libreHoy ? regresoAClases(calendario, reloj.fecha) : null
+  const vienen = proximosLibres(calendario, sumarDias(reloj.fecha, 1), 13) // de mañana a 2 semanas
+  const ciclo = resumenCiclo(calendario, reloj.fecha)
+
   const recs = resumenRecordatorios(recordatorios, reloj.fecha)
   // Etapa 22: qué planeación le toca a cada clase de hoy (y las que no son de ninguna clase)
   const planesDia = organizarDia(clases, planesHoy, reloj.fecha)
@@ -170,6 +186,20 @@ export default function Inicio({ ir }: Props) {
         <p className="text-slate-500 first-letter:uppercase">{fechaLarga}</p>
         <h2 className="text-3xl font-bold text-slate-900 md:text-4xl">{saludo(reloj.hora)}</h2>
       </div>
+
+      {/* Etapa 33: hoy no hay clases (vacaciones, festivo, Consejo Técnico…) */}
+      {libreHoy && (
+        <div className="flex items-start gap-3 rounded-xl bg-emerald-50 p-4 ring-1 ring-emerald-200">
+          <Palmtree size={22} className="mt-0.5 shrink-0 text-emerald-700" />
+          <div className="flex-1">
+            <p className="font-semibold text-emerald-900">Hoy no hay clases: {libreHoy.nombre}</p>
+            {regreso && <p className="text-sm text-emerald-800">Regresas a clases el {diaConNombre(regreso)}.</p>}
+          </div>
+          <button className="text-sm font-semibold text-emerald-800" onClick={() => ir({ tipo: 'agenda', pestana: 'calendario' })}>
+            Calendario
+          </button>
+        </div>
+      )}
 
       {/* Avisos rápidos arriba: lo urgente primero */}
       {pendientes.length > 0 && (
@@ -244,7 +274,7 @@ export default function Inicio({ ir }: Props) {
           </p>
         ) : hoyClases.length === 0 ? (
           <p className="text-slate-500 text-sm">
-            Hoy no tienes clases. 🌴
+            {libreHoy ? 'Hoy es día sin clase.' : 'Hoy no tienes clases.'}
             {proxima &&
               ` Tu próxima clase: ${proxima.diaNombre} a las ${proxima.clase.inicio}, ${proxima.clase.titulo}.`}
           </p>
@@ -325,6 +355,65 @@ export default function Inicio({ ir }: Props) {
           </div>
         )}
       </Tarjeta>
+
+      {/* Etapa 33: lo que viene en el calendario escolar */}
+      {calendario.length > 0 && (vienen.length > 0 || ciclo) && (
+        <Tarjeta
+          titulo="Calendario escolar"
+          icono={<CalendarRange size={20} />}
+          accion={
+            <button className="text-sm text-blue-700" onClick={() => ir({ tipo: 'agenda', pestana: 'calendario' })}>
+              Ver calendario
+            </button>
+          }
+        >
+          {vienen.length === 0 ? (
+            <p className="text-sm text-slate-500">Sin días de descanso en las próximas 2 semanas.</p>
+          ) : (
+            <ul className="space-y-1">
+              {vienen.map((e) => (
+                <li key={e.id} className="flex items-center gap-2.5 text-sm">
+                  <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${PUNTO[e.tipo]}`} />
+                  <span className="flex-1">{e.nombre}</span>
+                  <span className="text-xs text-slate-500">{rangoTexto(e.inicio, e.fin)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {ciclo && (
+            <div className="mt-3 border-t border-slate-200 pt-3">
+              <div className="mb-1 flex justify-between text-xs text-slate-600">
+                <span>
+                  Día {ciclo.dados} de {ciclo.total} del ciclo
+                </span>
+                <span>Faltan {ciclo.restantes}</span>
+              </div>
+              <div className="h-2 overflow-hidden rounded-full bg-slate-100">
+                <div className="h-full rounded-full bg-lapiz" style={{ width: `${ciclo.total ? (ciclo.dados / ciclo.total) * 100 : 0}%` }} />
+              </div>
+            </div>
+          )}
+        </Tarjeta>
+      )}
+      {calendario.length === 0 && sugerirCal && grupos.length > 0 && (
+        <div className="flex flex-wrap items-center gap-3 rounded-xl bg-slate-100 p-3 text-sm">
+          <CalendarRange size={20} className="text-slate-500" />
+          <span className="flex-1">¿Cargamos el calendario escolar de la SEP? Así sabremos tus vacaciones, festivos y Consejos Técnicos.</span>
+          <button className="rounded-lg bg-white px-3 py-1.5 font-semibold ring-1 ring-slate-300" onClick={() => ir({ tipo: 'agenda', pestana: 'calendario' })}>
+            Ver
+          </button>
+          <button
+            aria-label="No volver a sugerir"
+            className="px-1 text-lg leading-none text-slate-500"
+            onClick={() => {
+              localStorage.setItem(NO_SUGERIR_CALENDARIO, '1')
+              setSugerirCal(false)
+            }}
+          >
+            ×
+          </button>
+        </div>
+      )}
 
       <Tarjeta
         titulo="Recordatorios"

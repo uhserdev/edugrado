@@ -284,6 +284,23 @@ export interface EntradaDiario {
   enBoleta: 0 | 1 // 1 = sale en las observaciones de su boleta
 }
 
+// ── Calendario escolar (Etapa 33) ─────────────────────────────
+
+// Qué clase de día (o días) sin clase es. "ciclo" es especial: marca el
+// PRIMER y el ÚLTIMO día de clases; lo que quede fuera, es vacaciones.
+export type TipoCalendario = 'ciclo' | 'vacaciones' | 'festivo' | 'cte' | 'descarga' | 'suspension' | 'otro'
+
+// Uno o varios días seguidos: "Vacaciones de invierno", "Consejo Técnico"…
+// Para un solo día, "inicio" y "fin" son la misma fecha.
+export interface EventoCalendario {
+  id: number
+  tipo: TipoCalendario
+  nombre: string
+  inicio: string // "2026-12-21"
+  fin: string // "2027-01-05" (incluido)
+  sep?: 0 | 1 // 1 = vino del calendario oficial que precarga la app
+}
+
 // ── Nube (Etapa 18) ───────────────────────────────────────────
 
 // Un registro que borraste y que todavía hay que avisar a la nube.
@@ -318,6 +335,7 @@ export const db = new Dexie('EduGradoDB') as Dexie & {
   avisos: EntityTable<Aviso, 'id'>
   plantillasAviso: EntityTable<PlantillaAviso, 'id'>
   diario: EntityTable<EntradaDiario, 'id'>
+  calendario: EntityTable<EventoCalendario, 'id'>
 }
 
 // 3) Indicamos qué campos se pueden buscar rápido.
@@ -408,6 +426,12 @@ db.version(8).stores({
 // nueva: los campos nuevos de grupos y alumnos no llevan índice.)
 db.version(9).stores({
   diario: '++id, alumnoId, grupoId, fecha',
+})
+
+// Versión 10 (Etapa 33): el calendario escolar (días sin clase).
+// Buscamos por fecha de inicio (para ordenar y ver lo que viene).
+db.version(10).stores({
+  calendario: '++id, inicio',
 })
 
 // Fecha de hoy en formato AAAA-MM-DD (hora local)

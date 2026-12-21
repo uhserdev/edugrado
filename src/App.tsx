@@ -32,14 +32,14 @@ import { Logo, Marca } from './ui/Marca'
 // El editor de PDF se descarga solo la primera vez que se abre (carga diferida)
 const EditorPdf = lazy(() => import('./pantallas/agenda/EditorPdf'))
 
-export type PestanaAgenda = 'horario' | 'planeaciones' | 'recordatorios' | 'pdf'
+export type PestanaAgenda = 'horario' | 'planeaciones' | 'calendario' | 'recordatorios' | 'pdf'
 export type PestanaCalif = 'captura' | 'promedios' | 'participacion' | 'alertas' | 'boletas' | 'configurar'
 
 export type Pantalla =
   | { tipo: 'inicio' } // panel "Hoy" con el resumen del día (etapa 21)
   | { tipo: 'grupos' }
   | { tipo: 'alumnos'; grupoId: number }
-  | { tipo: 'lista'; grupoId: number }
+  | { tipo: 'lista'; grupoId: number; fecha?: string } // etapa 33: "fecha" abre la lista de otro día
   | { tipo: 'asistencia'; grupoId: number } // reportes de asistencia (etapa 16)
   | { tipo: 'agenda'; pestana: PestanaAgenda }
   | { tipo: 'editor'; agendaId: number }
@@ -210,7 +210,7 @@ export default function App() {
           <Alumnos grupoId={pantalla.grupoId} ir={setPantalla} />
         )}
         {pantalla.tipo === 'lista' && (
-          <PasarLista grupoId={pantalla.grupoId} ir={setPantalla} />
+          <PasarLista key={pantalla.fecha ?? ''} grupoId={pantalla.grupoId} fecha={pantalla.fecha} ir={setPantalla} />
         )}
         {pantalla.tipo === 'asistencia' && (
           <ReporteAsistencia grupoId={pantalla.grupoId} ir={setPantalla} />

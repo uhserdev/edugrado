@@ -3,6 +3,7 @@
 // Pestaña de la Agenda. Para cada día muestra las clases de tu
 // horario: las que ya tienen planeación y las que faltan
 // ("＋ Planear"). También las planeaciones "sueltas" (sin clase).
+// Etapa 33: los días sin clase del calendario escolar se marcan.
 // ─────────────────────────────────────────────────────────────
 import { Copy, Package } from 'lucide-react'
 import { useState } from 'react'
@@ -13,6 +14,9 @@ import { sumarDias } from '../../inicio/resumen'
 import { avance, datosDeClase, diasDeSemana, lunesDe, nombreSemana, organizarDia, tituloDe } from '../../planeaciones/calculo'
 import { descargarPlaneaciones } from '../../planeaciones/datos'
 import CopiarSemana from './CopiarSemana'
+import { useCalendario } from '../../calendario/datos'
+import { diaLibre } from '../../calendario/calculo'
+import { FONDO } from '../../calendario/colores'
 
 type Props = { ir: (p: Pantalla) => void }
 
@@ -27,9 +31,10 @@ export default function Planeaciones({ ir }: Props) {
 
   const clases = useLiveQuery(() => db.clases.toArray())
   const grupos = useLiveQuery(() => db.grupos.orderBy('nombre').toArray())
+  const calendario = useCalendario() // etapa 33: días sin clase
   const planes = useLiveQuery(() => db.planeaciones.where('fecha').between(lunes, sabado, true, true).toArray(), [lunes])
 
-  if (!clases || !grupos || !planes) return <p className="p-4">⏳ Cargando…</p>
+  if (!clases || !grupos || !planes || !calendario) return <p className="p-4">⏳ Cargando…</p>
 
   // Filtro por grupo (opcional)
   const misClases = grupoId == null ? clases : clases.filter((c) => c.grupoId === grupoId)
@@ -40,7 +45,12 @@ export default function Planeaciones({ ir }: Props) {
   const abrir = (p: Planeacion) => ir({ tipo: 'planeacion', id: p.id, volver })
   const nueva = (base: Partial<Planeacion> & { fecha: string }) => ir({ tipo: 'planeacion', base, volver })
 
-  const dias = diasDeSemana(lunes).map((fecha) => ({ fecha, ...organizarDia(misClases, misPlanes, fecha) }))
+  // Etapa 33: un día sin clase no muestra las clases del horario (solo lo que ya planeaste ahí)
+  const dias = diasDeSemana(lunes).map((fecha) => {
+    const libre = diaLibre(fecha, calendario)
+    const dia = organizarDia(libre ? [] : misClases, misPlanes, fecha)
+    return { fecha, libre, ...dia }
+  })
   const conSabado = dias[5].filas.length + dias[5].sueltas.length > 0 // el sábado solo aparece si tiene algo
   const totalClases = dias.reduce((n, d) => n + d.filas.length, 0)
   const planeadas = dias.reduce((n, d) => n + d.filas.filter((f) => f.plan).length, 0)
@@ -157,7 +167,7 @@ export default function Planeaciones({ ir }: Props) {
 
       {/* Un renglón (teléfono) o una columna (PC) por día */}
       <div className={`grid gap-3 md:grid-cols-3 ${conSabado ? 'lg:grid-cols-6' : 'lg:grid-cols-5'}`}>
-        {dias.map(({ fecha, filas, sueltas }, i) => {
+        {dias.map(({ fecha, filas, sueltas, libre }, i) => {
           if (i === 5 && !conSabado) return null
           const esHoy = fecha === fechaHoy
           const titulo = new Date(fecha + 'T12:00').toLocaleDateString('es', { weekday: 'long', day: 'numeric' })
@@ -166,6 +176,9 @@ export default function Planeaciones({ ir }: Props) {
               <h3 className="font-semibold text-sm mb-2 first-letter:uppercase">
                 {titulo} {esHoy && <span className="text-blue-700">· hoy</span>}
               </h3>
+              {libre && (
+                <p className={`mb-2 rounded-lg px-2 py-1 text-xs font-semibold ${FONDO[libre.tipo]}`}>Sin clases · {libre.nombre}</p>
+              )}
               <div className="space-y-2">
                 {filas.map(({ clase: c, plan }) => (
                   <div key={c.id}>

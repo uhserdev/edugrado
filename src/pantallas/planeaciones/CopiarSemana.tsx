@@ -13,6 +13,8 @@ import { sumarDias } from '../../inicio/resumen'
 import { copiarSemana, lunesDe, nombreSemana } from '../../planeaciones/calculo'
 import { guardarCopias } from '../../planeaciones/datos'
 import Modal from '../calificaciones/Modal'
+import { useCalendario } from '../../calendario/datos'
+import { diaLibre } from '../../calendario/calculo'
 
 type Props = {
   lunes: string // la semana que estás viendo (de donde se copia)
@@ -29,11 +31,15 @@ export default function CopiarSemana({ lunes, origen, grupo, cerrar, listo }: Pr
   const mismaSemana = lunesDestino === lunes
 
   const clases = useLiveQuery(() => db.clases.toArray())
+  const calendario = useCalendario() // etapa 33: no copiar a días sin clase
   const enDestino = useLiveQuery(
     () => db.planeaciones.where('fecha').between(lunesDestino, sumarDias(lunesDestino, 5), true, true).toArray(),
     [lunesDestino],
   )
-  const plan = clases && enDestino && !mismaSemana ? copiarSemana(origen, lunes, lunesDestino, enDestino, clases) : null
+  const plan =
+    clases && enDestino && calendario && !mismaSemana
+      ? copiarSemana(origen, lunes, lunesDestino, enDestino, clases, (f) => !!diaLibre(f, calendario))
+      : null
 
   async function copiar() {
     if (!plan || plan.nuevas.length === 0) return
@@ -97,6 +103,11 @@ export default function CopiarSemana({ lunes, origen, grupo, cerrar, listo }: Pr
             {plan.yaExisten > 0 && (
               <p className="text-amber-700">
                 ⏭️ {plan.yaExisten} no se copian porque esa clase ya tiene planeación en la semana de destino.
+              </p>
+            )}
+            {plan.enDiaLibre > 0 && (
+              <p className="text-amber-700">
+                ⏭️ {plan.enDiaLibre} no se copian porque caen en un día sin clase de tu calendario escolar.
               </p>
             )}
             <p className="text-xs text-slate-500">

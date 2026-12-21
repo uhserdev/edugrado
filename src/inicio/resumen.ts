@@ -5,6 +5,7 @@
 // ─────────────────────────────────────────────────────────────
 import type { Alumno, Asistencia, Clase, Grupo, Recordatorio } from '../db'
 import { alertasDe, calcularGrupo, type DatosGrupo } from '../calificaciones/calculo'
+import { fechaLarga } from '../calendario/calculo'
 
 const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado']
 
@@ -42,13 +43,27 @@ export function clasesDeHoy(clases: Clase[], dia: number, ahora: string, gruposC
   })
 }
 
-// Si hoy no hay clases: ¿cuál es la próxima? Busca en los 7 días siguientes.
-// "diaSemana" usa el formato de JavaScript: 0 = domingo … 6 = sábado.
-export function proximaClase(clases: Clase[], diaSemana: number): { clase: Clase; diaNombre: string } | null {
-  for (let i = 1; i <= 7; i++) {
-    const dia = (diaSemana + i) % 7
+// Si hoy no hay clases: ¿cuál es la próxima?
+// "fecha" = hoy ("AAAA-MM-DD"). Etapa 33: "libre" dice si una fecha es día
+// sin clase (vacaciones, festivo…); esos días se saltan. Busca hasta 60 días.
+export function proximaClase(
+  clases: Clase[],
+  fecha: string,
+  libre: (fecha: string) => boolean = () => false,
+): { clase: Clase; diaNombre: string } | null {
+  if (clases.length === 0) return null
+  for (let i = 1; i <= 60; i++) {
+    const f = sumarDias(fecha, i)
+    const dia = new Date(f + 'T12:00').getDay()
     const delDia = clases.filter((c) => c.dia === dia).sort((a, b) => a.inicio.localeCompare(b.inicio))
-    if (delDia.length > 0) return { clase: delDia[0], diaNombre: i === 1 ? 'mañana' : DIAS[dia] }
+    if (delDia.length === 0 || libre(f)) continue
+    const diaNombre =
+      i === 1
+        ? 'mañana'
+        : i < 7
+          ? DIAS[dia]
+          : `el ${fechaLarga(f)}`
+    return { clase: delDia[0], diaNombre }
   }
   return null
 }

@@ -9,6 +9,8 @@
 //      toca ahora, manda una notificación "push" a sus aparatos.
 //      Etapa 26: también avisa "te falta pasar lista" si una clase ya
 //      empezó y su grupo no tiene asistencia de hoy.
+//      Etapa 33: en un día sin clase de tu calendario escolar (vacaciones,
+//      festivo, Consejo Técnico…) NO avisa de clases ni de listas.
 //
 //   2) La app la llama para: pedir la clave pública, guardar o quitar este
 //      aparato, cambiar las preferencias y mandar una notificación de prueba.
@@ -56,6 +58,13 @@ export interface Cla {
 export interface Gru {
   id: number
   nombre: string
+}
+// Etapa 33: un evento del calendario escolar (ver src/db.ts → EventoCalendario)
+export interface Cal {
+  tipo: string // 'ciclo' | 'vacaciones' | 'festivo' | 'cte' | 'descarga' | 'suspension' | 'otro'
+  nombre: string
+  inicio: string // "2026-12-21"
+  fin: string
 }
 
 // Una notificación lista para enviar
@@ -106,6 +115,17 @@ export function horaLocal(ahora: Date, zona: string) {
   }
 }
 
+// Etapa 33: ¿esta fecha es día sin clase? Devuelve el nombre o null.
+// Es la misma regla de la app (src/calendario/calculo.ts → diaLibre):
+// dentro de un evento, o fuera de todos los ciclos (si capturaste alguno).
+export function diaSinClase(fecha: string, cal: Cal[]): string | null {
+  const libre = cal.find((e) => e.tipo !== 'ciclo' && fecha >= e.inicio && fecha <= e.fin)
+  if (libre) return libre.nombre
+  const ciclos = cal.filter((e) => e.tipo === 'ciclo')
+  if (ciclos.length && !ciclos.some((c) => fecha >= c.inicio && fecha <= c.fin)) return 'Fuera del ciclo escolar'
+  return null
+}
+
 // ¿Este momento (en minutos del día) "ya llegó, pero hace poco"?
 const toca = (momento: number, ahora: number) => momento <= ahora && ahora - momento < MARGEN_MIN
 
@@ -117,9 +137,10 @@ export function momentoLista(c: Cla, listaMin: number): number {
 // Etapa 26: si a este aparato le podría tocar un aviso de lista AHORA,
 // devuelve la fecha local (para buscar las asistencias de ese día).
 // Así solo leemos asistencias cuando de verdad hace falta.
-export function fechaParaLista(s: Suscripcion, clases: Cla[], ahora: Date): string | null {
+export function fechaParaLista(s: Suscripcion, clases: Cla[], ahora: Date, cal: Cal[] = []): string | null {
   if (s.lista_min == null) return null
   const t = horaLocal(ahora, s.zona)
+  if (diaSinClase(t.fecha, cal)) return null // etapa 33: hoy no hay clases
   const hay = clases.some((c) => c.dia === t.dia && c.grupoId != null && toca(momentoLista(c, s.lista_min!), t.min))
   return hay ? t.fecha : null
 }
@@ -134,11 +155,15 @@ export function avisosQueTocan(
   ahora: Date,
   conLista: Set<number> = new Set(),
   grupos: Gru[] = [],
+  cal: Cal[] = [], // etapa 33: el calendario escolar
 ): Aviso[] {
   const t = horaLocal(ahora, s.zona)
   const avisos: Aviso[] = []
   const deHoy = recs.filter((r) => !r.hecho && r.fecha === t.fecha)
-  const clasesHoy = clases.filter((c) => c.dia === t.dia).sort((a, b) => a.inicio.localeCompare(b.inicio))
+  // Etapa 33: en un día sin clase, hacemos como si no hubiera clases hoy
+  // (los recordatorios sí se avisan: son tuyos, no de la escuela)
+  const sinClase = diaSinClase(t.fecha, cal)
+  const clasesHoy = sinClase ? [] : clases.filter((c) => c.dia === t.dia).sort((a, b) => a.inicio.localeCompare(b.inicio))
 
   // a) Recordatorios con hora: justo a su hora
   if (s.recordatorios) {
@@ -185,8 +210,10 @@ export function avisosQueTocan(
   }
 
   // d) Resumen del día, a la hora elegida (una vez al día)
+  // Etapa 33: en día sin clase, el resumen solo sale si hay recordatorios, y lo dice
   if (s.resumen && toca(minutos(s.resumen), t.min) && (deHoy.length || clasesHoy.length)) {
     const lineas: string[] = []
+    if (sinClase) lineas.push(`Hoy no hay clases: ${sinClase}`)
     if (clasesHoy.length) lineas.push(`${clasesHoy.length} clase(s), la primera a las ${clasesHoy[0].inicio}`)
     const ordenados = [...deHoy].sort((a, b) => (a.hora ?? '').localeCompare(b.hora ?? ''))
     for (const r of ordenados.slice(0, 4)) lineas.push(`• ${r.hora ? r.hora + ' ' : ''}${r.texto}`)
@@ -237,13 +264,14 @@ async function datosDe(admin: Admin, userId: string) {
     .select('tabla, datos')
     .eq('user_id', userId)
     .eq('borrado', false)
-    .in('tabla', ['recordatorios', 'clases', 'grupos'])
+    .in('tabla', ['recordatorios', 'clases', 'grupos', 'calendario'])
   if (error) throw error
   const filas = (data ?? []) as { tabla: string; datos: unknown }[]
   return {
     recs: filas.filter((f) => f.tabla === 'recordatorios').map((f) => f.datos as Rec),
     clases: filas.filter((f) => f.tabla === 'clases').map((f) => f.datos as Cla),
     grupos: filas.filter((f) => f.tabla === 'grupos').map((f) => f.datos as Gru),
+    cal: filas.filter((f) => f.tabla === 'calendario').map((f) => f.datos as Cal), // etapa 33
   }
 }
 
@@ -270,16 +298,16 @@ export async function revisarTodo(admin: Admin, ahora: Date, mandar = enviar) {
 
   for (const s of subs as Suscripcion[]) {
     if (!cache.has(s.user_id)) cache.set(s.user_id, await datosDe(admin, s.user_id))
-    const { recs, clases, grupos } = cache.get(s.user_id)!
+    const { recs, clases, grupos, cal } = cache.get(s.user_id)!
     // Etapa 26: solo si puede tocar un aviso de lista, leemos las asistencias de hoy
     let conLista = new Set<number>()
-    const fecha = fechaParaLista(s, clases, ahora)
+    const fecha = fechaParaLista(s, clases, ahora, cal)
     if (fecha) {
       const llave = `${s.user_id} ${fecha}`
       if (!cacheLista.has(llave)) cacheLista.set(llave, await gruposConLista(admin, s.user_id, fecha))
       conLista = cacheLista.get(llave)!
     }
-    const avisos = avisosQueTocan(s, recs, clases, ahora, conLista, grupos)
+    const avisos = avisosQueTocan(s, recs, clases, ahora, conLista, grupos, cal)
     if (!avisos.length) continue
 
     // ¿Cuáles ya mandamos a este aparato?

@@ -19,7 +19,9 @@ import {
 import { entregarArchivo } from '../../archivos'
 import { leerEncabezado } from '../../reportes/encabezado'
 import DetalleAsistencia from './DetalleAsistencia'
-import { ClipboardCheck } from 'lucide-react'
+import { CalendarX2, ClipboardCheck } from 'lucide-react'
+import { useCalendario } from '../../calendario/datos'
+import { cicloActual, diaLibre, diasSinLista } from '../../calendario/calculo'
 import { Regresar } from '../../ui/navegacion'
 
 type Props = { grupoId: number; ir: (p: Pantalla) => void }
@@ -65,6 +67,13 @@ export default function ReporteAsistencia({ grupoId, ir }: Props) {
     [grupoId],
   )
 
+  // Etapa 33: el calendario escolar y los días de la semana en que este grupo tiene clase
+  const calendario = useCalendario()
+  const diasDelGrupo = useLiveQuery(
+    async () => new Set((await db.clases.toArray()).filter((c) => c.grupoId === grupoId).map((c) => c.dia)),
+    [grupoId],
+  )
+
   const [modo, setModo] = useState<Modo>('mes')
   const [mes, setMes] = useState(hoy().slice(0, 7)) // "2026-12"
   const [periodoId, setPeriodoId] = useState<number>()
@@ -86,7 +95,7 @@ export default function ReporteAsistencia({ grupoId, ir }: Props) {
   // directo en cada dibujo; no hace falta useMemo.
   const rep = alumnos && registros ? reporteGrupo(alumnos, registros, rango, retardo, umbrales) : null
 
-  if (!rep || grupo === undefined) return <p className="p-4">⏳ Cargando…</p>
+  if (!rep || grupo === undefined || !calendario || !diasDelGrupo) return <p className="p-4">⏳ Cargando…</p>
 
   function cambiarUmbral(campo: keyof Umbrales, valor: number) {
     const nuevos = { ...umbrales, [campo]: Math.max(0, valor || 0) }
@@ -118,6 +127,21 @@ export default function ReporteAsistencia({ grupoId, ir }: Props) {
   let filas = soloAlertas ? rep.filas.filter((f) => f.alertas.length) : rep.filas
   if (orden === 'faltas')
     filas = [...filas].sort((a, b) => b.conteo.faltas - a.conteo.faltas || (a.conteo.pct ?? 1) - (b.conteo.pct ?? 1))
+
+  // Etapa 33: días de clase (según el calendario y tu horario) en los que no pasaste lista,
+  // y listas que pasaste en días marcados sin clase. Solo hasta hoy.
+  const fechaHoy = hoy()
+  const sinHorario = diasDelGrupo.size === 0 // sin horario, suponemos lunes a viernes
+  const ciclo = cicloActual(calendario, fechaHoy)
+  const desdeCal = rango.desde ?? ciclo?.inicio ?? rep.fechas[0]
+  const hastaCal = rango.hasta && rango.hasta < fechaHoy ? rango.hasta : fechaHoy
+  const faltoLista =
+    calendario.length > 0 && desdeCal
+      ? diasSinLista(desdeCal, hastaCal, calendario, sinHorario ? new Set([1, 2, 3, 4, 5]) : diasDelGrupo, new Set(rep.fechas))
+      : []
+  const enDiaLibre = rep.fechas
+    .map((f) => ({ f, libre: diaLibre(f, calendario) }))
+    .filter((x) => x.libre && x.libre.tipo !== 'fuera')
 
   const faltasTotales = rep.filas.reduce((s, f) => s + f.conteo.faltas, 0)
   const tarjeta = 'bg-white rounded-xl shadow p-3'
@@ -216,6 +240,51 @@ export default function ReporteAsistencia({ grupoId, ir }: Props) {
           <div className={`text-2xl font-bold ${rep.conAlerta ? 'text-red-700' : 'text-green-700'}`}>{rep.conAlerta}</div>
         </div>
       </div>
+
+      {/* ── Etapa 33: el calendario escolar ── */}
+      {calendario.length === 0 ? (
+        <p className="text-xs text-slate-500">
+          Consejo: captura tu calendario escolar (Agenda → Calendario) y aquí verás qué días de clase te faltó pasar lista.
+        </p>
+      ) : (
+        (faltoLista.length > 0 || enDiaLibre.length > 0) && (
+          <div className="space-y-2 rounded-xl bg-white p-3 text-sm shadow">
+            {faltoLista.length > 0 && (
+              <div>
+                <p className="mb-1.5 flex items-center gap-2 font-medium text-amber-800">
+                  <CalendarX2 size={17} /> Te faltó pasar lista {faltoLista.length} {faltoLista.length === 1 ? 'día' : 'días'} de clase:
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {faltoLista.slice(-12).map((f) => (
+                    <button
+                      key={f}
+                      className="rounded-full bg-amber-50 px-2.5 py-0.5 text-xs text-amber-900 ring-1 ring-amber-200 hover:bg-amber-100"
+                      title="Pasar lista de ese día"
+                      onClick={() => ir({ tipo: 'lista', grupoId, fecha: f })}
+                    >
+                      {fechaCorta(f, false)}
+                    </button>
+                  ))}
+                  {faltoLista.length > 12 && <span className="text-xs text-slate-500">y {faltoLista.length - 12} antes</span>}
+                </div>
+                <p className="mt-1 text-xs text-slate-500">
+                  {sinHorario
+                    ? 'Contamos de lunes a viernes. Liga este grupo a tus clases del Horario para contar solo sus días.'
+                    : 'Según los días en que este grupo tiene clase en tu Horario, sin contar los días sin clase.'}{' '}
+                  Toca una fecha para pasar esa lista.
+                </p>
+              </div>
+            )}
+            {enDiaLibre.length > 0 && (
+              <p className="text-xs text-slate-600">
+                Ojo: pasaste lista en {enDiaLibre.length === 1 ? 'un día marcado' : `${enDiaLibre.length} días marcados`} sin clase (
+                {enDiaLibre.map((x) => `${fechaCorta(x.f, false)}: ${x.libre!.nombre}`).join('; ')}). Sí cuentan en el reporte; si fue un
+                error, bórrala o corrige el calendario.
+              </p>
+            )}
+          </div>
+        )
+      )}
 
       {rep.fechas.length === 0 ? (
         <p className="text-slate-500">
