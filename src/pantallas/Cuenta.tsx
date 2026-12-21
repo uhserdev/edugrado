@@ -1,143 +1,106 @@
 // ─────────────────────────────────────────────────────────────
-// Cuenta.tsx — Entrar con tu correo y ver la sincronización (etapa 18).
-// Toda la lógica vive en nube/sync.ts; aquí solo hay botones.
+// Cuenta.tsx — Tu cuenta y la sincronización (etapa 18).
+// Etapa 30: entrar/crear cuenta usa la pantalla de acceso nueva
+// (pantallas/acceso) y se agregó la tarjeta de Seguridad.
+// Etapa 31: rediseño (tarjetas, iconos y tu nombre).
+// Toda la lógica vive en nube/sync.ts y nube/acceso.ts.
 // ─────────────────────────────────────────────────────────────
-import { useState } from 'react'
-import { crearCuenta, elegir, entrar, salir, sincronizar, useNube } from '../nube/sync'
+import { CloudOff, RefreshCw } from 'lucide-react'
+import { elegir, salir, sincronizar, useNube } from '../nube/sync'
 import { desactivarPush, pushActivo } from '../nube/push'
 import Notificaciones from './Notificaciones'
+import Acceso from './acceso/Acceso'
+import Seguridad from './Seguridad'
+import { Boton, Mensaje, Tarjeta } from '../ui/controles'
 
 const hora = (ms?: number) =>
   ms ? new Date(ms).toLocaleString('es-MX', { dateStyle: 'short', timeStyle: 'short' }) : 'nunca'
 
+// "Laura Gómez" → "LG"; sin nombre, la primera letra del correo
+function iniciales(nombre?: string, correo?: string) {
+  const partes = (nombre ?? '').trim().split(/\s+/).filter((p) => !/^(mtr[oa]|prof[a]?|lic|dr[a]?)\.?$/i.test(p))
+  if (partes.length) return (partes[0][0] + (partes[1]?.[0] ?? '')).toUpperCase()
+  return (correo ?? '?')[0].toUpperCase()
+}
+
 export default function Cuenta() {
   const nube = useNube()
-  const [correo, setCorreo] = useState('')
-  const [clave, setClave] = useState('')
-  const [aviso, setAviso] = useState('')
-  const [esperando, setEsperando] = useState(false)
 
   if (nube.fase === 'sin-config') {
     return (
-      <section className="bg-white rounded-xl shadow p-4 space-y-2">
-        <h2 className="text-lg font-semibold">☁️ Cuenta y respaldo</h2>
-        <p>La nube todavía no está configurada. La app funciona igual, pero tus datos solo viven en este dispositivo.</p>
-        {import.meta.env.PROD ? (
-          // Versión publicada (Vercel): las claves van en el panel de Vercel, no en un archivo.
-          <p className="text-sm text-slate-500">
-            Para activarla en la versión publicada, agrega las variables <code>VITE_SUPABASE_URL</code> y{' '}
-            <code>VITE_SUPABASE_PUBLISHABLE_KEY</code> en Vercel → Settings → Environment Variables y vuelve a
-            publicar (docs/PASOS.md, etapa 19).
-          </p>
-        ) : (
-          <p className="text-sm text-slate-500">
-            Para activarla, crea el archivo <code>.env.local</code> con las claves de Supabase (docs/PASOS.md, etapa 18)
-            y vuelve a correr <code>npm run dev</code>.
-          </p>
-        )}
-      </section>
+      <Tarjeta titulo="Cuenta y sincronización" icono={<CloudOff size={20} />}>
+        <div className="space-y-2">
+          <p>La nube todavía no está configurada. La app funciona igual, pero tus datos solo viven en este aparato.</p>
+          {import.meta.env.PROD ? (
+            // Versión publicada (Vercel): las claves van en el panel de Vercel, no en un archivo.
+            <p className="text-sm text-slate-500">
+              Para activarla en la versión publicada, agrega las variables <code>VITE_SUPABASE_URL</code> y{' '}
+              <code>VITE_SUPABASE_PUBLISHABLE_KEY</code> en Vercel → Settings → Environment Variables y vuelve a publicar
+              (docs/PASOS.md, etapa 19).
+            </p>
+          ) : (
+            <p className="text-sm text-slate-500">
+              Para activarla, crea el archivo <code>.env.local</code> con las claves de Supabase (docs/PASOS.md, etapa 18) y vuelve a
+              correr <code>npm run dev</code>.
+            </p>
+          )}
+        </div>
+      </Tarjeta>
     )
   }
 
-  async function enviar(accion: 'entrar' | 'crear') {
-    setAviso('')
-    if (!correo.includes('@') || clave.length < 6) {
-      setAviso('Escribe tu correo y una contraseña de al menos 6 caracteres.')
-      return
-    }
-    setEsperando(true)
-    try {
-      if (accion === 'entrar') await entrar(correo.trim(), clave)
-      else if (await crearCuenta(correo.trim(), clave))
-        setAviso('📧 Te enviamos un correo. Abre el enlace para confirmar tu cuenta y luego entra aquí.')
-    } catch (e) {
-      setAviso(traducir(e instanceof Error ? e.message : String(e)))
-    } finally {
-      setEsperando(false)
-    }
-  }
-
-  if (nube.fase === 'sin-sesion') {
+  // Sin sesión (elegiste "seguir sin cuenta"): el mismo formulario de acceso, dentro de una tarjeta
+  if (nube.fase === 'sin-sesion' || nube.fase === 'cargando') {
     return (
-      <section className="bg-white rounded-xl shadow p-4 space-y-3 max-w-md mx-auto">
-        <h2 className="text-lg font-semibold">☁️ Cuenta y respaldo</h2>
-        <p className="text-sm text-slate-600">
-          Entra para respaldar tus datos en la nube y verlos en tu teléfono, tablet y PC. Sin cuenta la app sigue
-          funcionando solo en este dispositivo.
-        </p>
-        <form
-          className="space-y-2"
-          onSubmit={(e) => {
-            e.preventDefault()
-            void enviar('entrar')
-          }}
-        >
-          <input
-            className="w-full border rounded-lg px-3 py-2"
-            type="email"
-            autoComplete="email"
-            placeholder="tu@correo.com"
-            value={correo}
-            onChange={(e) => setCorreo(e.target.value)}
-          />
-          <input
-            className="w-full border rounded-lg px-3 py-2"
-            type="password"
-            autoComplete="current-password"
-            placeholder="Contraseña (mínimo 6)"
-            value={clave}
-            onChange={(e) => setClave(e.target.value)}
-          />
-          <div className="flex gap-2">
-            <button disabled={esperando} className="flex-1 bg-blue-600 text-white rounded-lg py-2 disabled:opacity-50">
-              Entrar
-            </button>
-            <button
-              type="button"
-              disabled={esperando}
-              className="flex-1 border border-blue-600 text-blue-700 rounded-lg py-2 disabled:opacity-50"
-              onClick={() => void enviar('crear')}
-            >
-              Crear cuenta
-            </button>
-          </div>
-        </form>
-        {aviso && <p className="text-sm bg-amber-50 border border-amber-200 rounded-lg p-2">{aviso}</p>}
+      <section className="mx-auto max-w-md rounded-xl bg-white p-6 shadow">
+        <Acceso />
       </section>
     )
   }
 
   return (
-    <section className="space-y-3 max-w-md mx-auto">
-      <div className="bg-white rounded-xl shadow p-4 space-y-2">
-        <h2 className="text-lg font-semibold">☁️ Cuenta y respaldo</h2>
-        <p>
-          Sesión abierta: <b>{nube.correo}</b>
-        </p>
-        <p className="text-sm">
-          {nube.fase === 'sincronizando' && `🔄 Sincronizando… ${nube.pdf ?? ''}`}
-          {nube.fase === 'listo' && `✅ Al día. Última sincronización: ${hora(nube.ultima)}`}
-          {nube.fase === 'error' && `⚠️ No se pudo sincronizar: ${nube.error}`}
-        </p>
+    <section className="space-y-4">
+      <div className="rounded-xl bg-white p-5 shadow">
+        <div className="flex items-center gap-4">
+          <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-tinta font-titulo text-xl font-bold text-white">
+            {iniciales(nube.nombre, nube.correo)}
+          </div>
+          <div className="min-w-0 flex-1">
+            <h2 className="truncate text-xl font-bold text-slate-900">{nube.nombre || 'Tu cuenta'}</h2>
+            <p className="truncate text-slate-600">{nube.correo}</p>
+          </div>
+        </div>
+
+        <div className="mt-4 flex items-start gap-2.5 rounded-lg bg-slate-50 px-3 py-2.5 text-sm">
+          <span
+            className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${
+              nube.fase === 'error' ? 'bg-red-600' : nube.fase === 'sincronizando' ? 'animate-pulse bg-amber-500' : 'bg-green-600'
+            }`}
+          />
+          <p>
+            {nube.fase === 'sincronizando' && `Sincronizando… ${nube.pdf ?? ''}`}
+            {nube.fase === 'listo' && `Al día. Última sincronización: ${hora(nube.ultima)}`}
+            {nube.fase === 'error' && `No se pudo sincronizar: ${nube.error}`}
+            {nube.fase === 'elegir' && 'Esperando que elijas qué datos conservar.'}
+            {nube.fase === 'segundo-paso' && 'Falta el código de tu app de autenticación.'}
+          </p>
+        </div>
         {/* Etapa 20: los PDF fallaron, pero lo demás sí se sincronizó */}
         {nube.errorPdf && (
-          <p className="text-sm bg-amber-50 border border-amber-200 rounded-lg p-2">⚠️ PDF de la agenda: {nube.errorPdf}</p>
+          <div className="mt-2">
+            <Mensaje tono="error">PDF de la agenda: {nube.errorPdf}</Mensaje>
+          </div>
         )}
-        <p className="text-xs text-slate-500">
-          Se sincroniza sola cada 2 minutos, poco después de cada cambio y cuando vuelve el internet. Sin internet
-          puedes seguir trabajando: los cambios suben después. Los PDF de la agenda también se respaldan (y se
-          descargan solos en tus otros aparatos).
+        <p className="mt-3 text-xs leading-relaxed text-slate-500">
+          Se sincroniza sola cada 2 minutos, poco después de cada cambio y cuando vuelve el internet. Sin internet puedes seguir
+          trabajando: los cambios suben después. Los PDF de la agenda también se respaldan.
         </p>
-        <div className="flex gap-2 pt-1">
-          <button
-            disabled={nube.fase === 'sincronizando' || nube.fase === 'elegir'}
-            className="flex-1 bg-blue-600 text-white rounded-lg py-2 disabled:opacity-50"
-            onClick={() => void sincronizar()}
-          >
-            🔄 Sincronizar ahora
-          </button>
-          <button
-            className="flex-1 border rounded-lg py-2"
+        <div className="mt-4 flex flex-wrap gap-2">
+          <Boton disabled={nube.fase === 'sincronizando' || nube.fase === 'elegir'} onClick={() => void sincronizar()}>
+            <RefreshCw size={17} className={nube.fase === 'sincronizando' ? 'animate-spin' : ''} /> Sincronizar ahora
+          </Boton>
+          <Boton
+            variante="secundario"
             onClick={async () => {
               // Etapa 24: al salir, este aparato deja de recibir avisos de tu cuenta
               if (pushActivo()) await desactivarPush().catch(() => {})
@@ -145,54 +108,46 @@ export default function Cuenta() {
             }}
           >
             Cerrar sesión
-          </button>
+          </Boton>
         </div>
       </div>
 
       {nube.fase === 'elegir' && nube.conteos && (
-        <div className="bg-amber-50 border border-amber-300 rounded-xl p-4 space-y-2">
-          <h3 className="font-semibold">Primera vez en este dispositivo</h3>
+        <div className="space-y-2 rounded-xl bg-amber-50 p-5 ring-1 ring-amber-300">
+          <h3 className="font-semibold">Primera vez en este aparato</h3>
           <p className="text-sm">
-            Hay <b>{nube.conteos.local}</b> registros en este dispositivo y <b>{nube.conteos.nube}</b> en tu cuenta.
-            ¿Con cuáles te quedas? Los otros se reemplazan.
+            Hay <b>{nube.conteos.local}</b> registros en este aparato y <b>{nube.conteos.nube}</b> en tu cuenta. ¿Con cuáles te
+            quedas? Los otros se reemplazan.
           </p>
-          <button
-            className="w-full bg-blue-600 text-white rounded-lg py-2"
+          <Boton
+            ancho
             onClick={() => {
-              if (confirm('Se borrarán los datos de ESTE dispositivo y se bajarán los de tu cuenta. ¿Seguir?'))
-                void elegir('nube')
+              if (confirm('Se borrarán los datos de ESTE aparato y se bajarán los de tu cuenta. ¿Seguir?')) void elegir('nube')
             }}
           >
-            ⬇️ Usar los de mi cuenta (nube)
-          </button>
-          <button
-            className="w-full border border-blue-600 text-blue-700 rounded-lg py-2"
+            Usar los de mi cuenta (nube)
+          </Boton>
+          <Boton
+            ancho
+            variante="secundario"
             onClick={() => {
-              if (confirm('Se reemplazarán los datos de tu CUENTA por los de este dispositivo. ¿Seguir?'))
-                void elegir('dispositivo')
+              if (confirm('Se reemplazarán los datos de tu CUENTA por los de este aparato. ¿Seguir?')) void elegir('dispositivo')
             }}
           >
-            ⬆️ Usar los de este dispositivo
-          </button>
+            Usar los de este aparato
+          </Boton>
         </div>
       )}
+
+      {/* Etapa 30: contraseña, verificación en dos pasos y sesiones */}
+      <Seguridad />
 
       {/* Etapa 24: avisos con la app cerrada */}
       <Notificaciones />
 
-      <p className="text-xs text-slate-500 text-center">
-        Al cerrar sesión tus datos se quedan en este dispositivo; solo se deja de sincronizar.
+      <p className="text-center text-xs text-slate-500">
+        Al cerrar sesión tus datos se quedan en este aparato; solo se deja de sincronizar.
       </p>
     </section>
   )
-}
-
-// Los errores de Supabase vienen en inglés: traducimos los más comunes
-function traducir(m: string): string {
-  if (/invalid login credentials/i.test(m)) return 'Correo o contraseña incorrectos.'
-  if (/email not confirmed/i.test(m)) return 'Aún no confirmas tu correo. Busca el mensaje de Supabase (revisa spam).'
-  if (/already registered/i.test(m)) return 'Ese correo ya tiene cuenta. Usa "Entrar".'
-  if (/failed to fetch|network/i.test(m)) return 'Sin conexión. Revisa tu internet.'
-  if (/rate limit/i.test(m)) return 'Demasiados intentos. Espera unos minutos.'
-  return m
 }

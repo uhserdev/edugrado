@@ -82,7 +82,7 @@ export default function Respaldo() {
   const dias = diasDesde(ultimo, ahora)
 
   return (
-    <section className="bg-white rounded-xl shadow p-4 space-y-3 max-w-md mx-auto mt-3">
+    <section className="bg-white rounded-xl shadow p-5 space-y-3 mt-4">
       <h2 className="text-lg font-semibold">💾 Respaldo en archivo</h2>
       <p className="text-sm text-slate-600">
         Descarga <b>todos</b> tus datos (grupos, alumnos, listas, calificaciones, agenda con sus PDF, planeaciones, avisos,

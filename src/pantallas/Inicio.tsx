@@ -24,6 +24,7 @@ import {
   type EstadoClase,
 } from '../inicio/resumen'
 import { datosDeClase, organizarDia, tituloDe } from '../planeaciones/calculo'
+import { AlarmClock, ClipboardList, Clock3, HardDriveDownload, TriangleAlert, UserX } from 'lucide-react'
 
 type Props = { ir: (p: Pantalla) => void }
 
@@ -38,18 +39,20 @@ function useReloj() {
 }
 
 const etiqueta: Record<EstadoClase, { texto: string; clase: string } | null> = {
-  ahora: { texto: 'AHORA', clase: 'bg-green-600 text-white' },
-  siguiente: { texto: 'SIGUE', clase: 'bg-blue-100 text-blue-800' },
+  ahora: { texto: 'Ahora', clase: 'bg-green-700 text-white' },
+  siguiente: { texto: 'Sigue', clase: 'bg-blue-100 text-blue-800' },
   terminada: null,
   despues: null,
 }
 
 // Una tarjeta blanca con título (cada sección del panel)
-function Tarjeta({ titulo, accion, children }: { titulo: string; accion?: React.ReactNode; children: React.ReactNode }) {
+// Etapa 31: con icono (en vez de emoji) y título con la tipografía de la marca
+function Tarjeta({ titulo, icono, accion, children }: { titulo: string; icono?: React.ReactNode; accion?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <section className="bg-white rounded-xl shadow p-4">
-      <div className="flex items-center mb-3">
-        <h3 className="font-semibold flex-1">{titulo}</h3>
+    <section className="bg-white rounded-xl shadow p-4 md:p-5">
+      <div className="flex items-center mb-3 gap-2">
+        {icono && <span className="text-blue-600">{icono}</span>}
+        <h3 className="font-semibold text-lg text-slate-900 flex-1">{titulo}</h3>
         {accion}
       </div>
       {children}
@@ -164,22 +167,22 @@ export default function Inicio({ ir }: Props) {
   return (
     <div className="space-y-4">
       <div>
-        <h2 className="text-2xl font-bold">{saludo(reloj.hora)} 👋</h2>
         <p className="text-slate-500 first-letter:uppercase">{fechaLarga}</p>
+        <h2 className="text-3xl font-bold text-slate-900 md:text-4xl">{saludo(reloj.hora)}</h2>
       </div>
 
       {/* Avisos rápidos arriba: lo urgente primero */}
       {pendientes.length > 0 && (
-        <div className="bg-amber-50 border border-amber-300 rounded-xl p-4">
-          <p className="font-medium text-amber-900 mb-2">📋 Te falta pasar lista hoy a:</p>
+        <div className="bg-amber-50 ring-1 ring-amber-300 rounded-xl p-4">
+          <p className="font-semibold text-amber-900 mb-2.5 flex items-center gap-2"><ClipboardList size={19} /> Te falta pasar lista hoy a:</p>
           <div className="flex flex-wrap gap-2">
             {pendientes.map((g) => (
               <button
                 key={g.id}
-                className="bg-green-600 text-white rounded-lg px-3 py-1 text-sm"
+                className="bg-green-700 hover:bg-green-800 text-white font-semibold rounded-lg px-3.5 py-1.5 text-sm"
                 onClick={() => ir({ tipo: 'lista', grupoId: g.id })}
               >
-                {g.nombre} →
+                {g.nombre}
               </button>
             ))}
           </div>
@@ -188,7 +191,7 @@ export default function Inicio({ ir }: Props) {
 
       {/* Etapa 26: quién faltó hoy, con un atajo para avisar a sus papás */}
       {faltaron.length > 0 && (
-        <Tarjeta titulo="🚫 Faltaron hoy">
+        <Tarjeta titulo="Faltaron hoy" icono={<UserX size={20} />}>
           <div className="space-y-3">
             {faltaron.map((f) => (
               <div key={f.grupo.id}>
@@ -223,7 +226,8 @@ export default function Inicio({ ir }: Props) {
       )}
 
       <Tarjeta
-        titulo="🕘 Tus clases de hoy"
+        titulo="Tus clases de hoy"
+        icono={<Clock3 size={20} />}
         accion={
           <button className="text-sm text-blue-700" onClick={() => ir({ tipo: 'agenda', pestana: 'horario' })}>
             Ver horario
@@ -294,7 +298,7 @@ export default function Inicio({ ir }: Props) {
                       <span className="text-xs text-green-700 shrink-0">✓ Lista</span>
                     ) : (
                       <button
-                        className="text-xs bg-green-600 text-white rounded-lg px-2 py-1 shrink-0"
+                        className="text-xs bg-green-700 text-white font-semibold rounded-lg px-2.5 py-1 shrink-0"
                         onClick={() => ir({ tipo: 'lista', grupoId: c.grupoId! })}
                       >
                         Pasar lista
@@ -323,7 +327,8 @@ export default function Inicio({ ir }: Props) {
       </Tarjeta>
 
       <Tarjeta
-        titulo="⏰ Recordatorios"
+        titulo="Recordatorios"
+        icono={<AlarmClock size={20} />}
         accion={
           <button className="text-sm text-blue-700" onClick={() => ir({ tipo: 'agenda', pestana: 'recordatorios' })}>
             Ver todos
@@ -356,7 +361,7 @@ export default function Inicio({ ir }: Props) {
         )}
       </Tarjeta>
 
-      <Tarjeta titulo="🚨 Alumnos que necesitan atención">
+      <Tarjeta titulo="Alumnos que necesitan atención" icono={<TriangleAlert size={20} />}>
         {alertas.length === 0 ? (
           <p className="text-slate-500 text-sm">
             Ningún alumno tiene alertas. 🎉 (Se revisan los grupos donde ya configuraste calificaciones.)
@@ -403,12 +408,13 @@ export default function Inicio({ ir }: Props) {
 
       {/* Etapa 27: recordatorio de respaldo (solo si no tienes cuenta en la nube) */}
       {sinNube && grupos.length > 0 && (diasRespaldo == null || diasRespaldo >= 30) && (
-        <div className="bg-slate-100 rounded-xl p-3 text-sm flex flex-wrap items-center gap-2">
+        <div className="bg-slate-100 rounded-xl p-3 text-sm flex flex-wrap items-center gap-3">
+          <HardDriveDownload size={20} className="text-slate-500" />
           <span className="flex-1">
-            💾 {diasRespaldo == null ? 'Aún no descargas un respaldo de tus datos.' : `Tu último respaldo fue hace ${diasRespaldo} días.`}{' '}
+            {diasRespaldo == null ? 'Aún no descargas un respaldo de tus datos.' : `Tu último respaldo fue hace ${diasRespaldo} días.`}{' '}
             Sin cuenta, tus datos solo viven en este aparato.
           </span>
-          <button className="border bg-white rounded-lg px-3 py-1" onClick={() => ir({ tipo: 'cuenta' })}>
+          <button className="ring-1 ring-slate-300 bg-white font-semibold rounded-lg px-3 py-1.5" onClick={() => ir({ tipo: 'cuenta' })}>
             Respaldar
           </button>
         </div>

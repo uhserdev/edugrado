@@ -1,2 +1,126 @@
-/* Activa Tailwind en todo el proyecto */
+/* ─────────────────────────────────────────────────────────────
+   index.css — Estilos de toda la app.
+   Etapa 31 (rediseño): en vez de cambiar 40 pantallas una por una,
+   cambiamos los "colores base" de Tailwind aquí. Todas las clases
+   que ya usaban blue-600 o slate-500 toman el nuevo aspecto solas.
+
+   Paleta "útiles escolares":
+     Tinta   → azul de pluma fuente (botones, enlaces, menú)
+     Grafito → grises de lápiz (textos y bordes)
+     Papel   → fondo, un blanco frío de cuaderno
+     Lápiz   → amarillo, solo para marcar dónde estás
+   Verde, rojo y ámbar se quedan igual: significan presente,
+   alerta y aviso en toda la app.
+   ───────────────────────────────────────────────────────────── */
 @import "tailwindcss";
+@import "@fontsource-variable/lexend"; /* textos: diseñada para leer con menos esfuerzo */
+@import "@fontsource-variable/bricolage-grotesque"; /* títulos y la marca */
+
+@theme {
+  /* Tipografías: "font-sans" (todo) y "font-titulo" (encabezados) */
+  --font-sans: "Lexend Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-titulo: "Bricolage Grotesque Variable", ui-sans-serif, system-ui, sans-serif;
+
+  /* Tinta (reemplaza al azul de Tailwind) */
+  --color-blue-50: #eef1fa;
+  --color-blue-100: #dce2f4;
+  --color-blue-200: #bac5e9;
+  --color-blue-300: #8f9fd6;
+  --color-blue-400: #6377bf;
+  --color-blue-500: #4259a8;
+  --color-blue-600: #2f4494;
+  --color-blue-700: #263879;
+  --color-blue-800: #1f2e62;
+  --color-blue-900: #1a274f;
+  --color-blue-950: #111934;
+
+  /* Grafito (reemplaza a los grises "slate"); slate-50 es el papel */
+  --color-slate-50: #f4f5f0;
+  --color-slate-100: #e9ebe5;
+  --color-slate-200: #dadcd5;
+  --color-slate-300: #c2c5be;
+  --color-slate-400: #90959a;
+  --color-slate-500: #697077;
+  --color-slate-600: #4d545c;
+  --color-slate-700: #3a4048;
+  --color-slate-800: #262b32;
+  --color-slate-900: #181c21;
+  --color-slate-950: #0f1215;
+
+  /* Colores con nombre propio, para el código nuevo */
+  --color-tinta: #2f4494;
+  --color-tinta-oscura: #1a274f;
+  --color-papel: #f4f5f0;
+  --color-lapiz: #f2b33d;
+  --color-linea: #dadcd5;
+
+  /* Tarjetas: un filo delgado + sombra mínima (antes: sombra gris difusa) */
+  --shadow: 0 0 0 1px rgb(38 43 50 / 0.08), 0 1px 2px 0 rgb(38 43 50 / 0.06);
+  --shadow-sm: 0 0 0 1px rgb(38 43 50 / 0.08);
+  --shadow-lg: 0 0 0 1px rgb(38 43 50 / 0.08), 0 12px 28px -8px rgb(26 39 79 / 0.25);
+  --shadow-xl: 0 0 0 1px rgb(38 43 50 / 0.08), 0 24px 48px -12px rgb(26 39 79 / 0.35);
+
+  /* Esquinas: tarjetas un poco más redondas que los botones */
+  --radius-lg: 0.625rem;
+  --radius-xl: 0.875rem;
+}
+
+@layer base {
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    @apply bg-papel text-slate-800 antialiased;
+  }
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-titulo);
+    letter-spacing: -0.01em;
+  }
+  /* Campos de texto: borde de lápiz y foco en tinta */
+  input:where(:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"])),
+  select,
+  textarea {
+    border-color: var(--color-slate-300);
+    background-color: white;
+  }
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: 2px solid var(--color-blue-500);
+    outline-offset: -1px;
+    border-color: var(--color-blue-500);
+  }
+  /* Foco visible al usar el teclado (Tab) en botones y enlaces */
+  button:focus-visible,
+  a:focus-visible,
+  [role="button"]:focus-visible {
+    outline: 2px solid var(--color-blue-500);
+    outline-offset: 2px;
+  }
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+  input[type="checkbox"],
+  input[type="radio"] {
+    accent-color: var(--color-blue-600);
+  }
+}
+
+/* La cuadrícula de cuaderno del menú y de la pantalla de acceso */
+@utility cuadricula {
+  background-image:
+    linear-gradient(rgb(255 255 255 / 0.07) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(255 255 255 / 0.07) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

@@ -29,8 +29,8 @@ export default defineConfig({
         short_name: 'EduGrado',
         description: 'Asistencia, alumnos y agenda para docentes',
         lang: 'es',
-        theme_color: '#2563eb',
-        background_color: '#ffffff',
+        theme_color: '#1a274f',
+        background_color: '#f4f5f0',
         display: 'standalone', // se abre sin barra del navegador, como app
         start_url: '/',
         icons: [

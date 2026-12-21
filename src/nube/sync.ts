@@ -20,11 +20,15 @@ import { db } from '../db'
 import { supabase } from './cliente'
 import { TABLAS_SINC, alCambiarLocal, claveTexto, esCampoLocal, llaveDe, marcarNube, type Marcas } from './registro'
 import { bajarPdfs, borrarPdfs, subirPdfs, traducirErrorPdf } from './pdfs'
+import { faltaSegundoPaso } from './acceso'
+import type { Session } from '@supabase/supabase-js'
 
 // ── 1) El estado que ve la pantalla ───────────────────────────
 export type Fase =
   | 'sin-config' // faltan las claves en .env.local
+  | 'cargando' // etapa 30: revisando si hay sesión guardada (dura un instante)
   | 'sin-sesion' // configurado, pero no has entrado
+  | 'segundo-paso' // etapa 30: falta el código de tu app de autenticación
   | 'listo' // sesión abierta y todo al día
   | 'sincronizando'
   | 'elegir' // primera vez: hay datos aquí Y en la nube
@@ -33,6 +37,8 @@ export type Fase =
 export interface EstadoNube {
   fase: Fase
   correo?: string
+  nombre?: string // etapa 30: tu nombre (de la cuenta, Google o Microsoft)
+  nuevaClave?: boolean // etapa 30: llegaste desde "Olvidé mi contraseña"
   ultima?: number // hora de la última sincronización correcta
   error?: string
   conteos?: { local: number; nube: number }
@@ -40,7 +46,7 @@ export interface EstadoNube {
   errorPdf?: string // etapa 20: si los PDF fallaron (lo demás sí se sincronizó)
 }
 
-let estado: EstadoNube = { fase: supabase ? 'sin-sesion' : 'sin-config' }
+let estado: EstadoNube = { fase: supabase ? 'cargando' : 'sin-config' }
 const oyentes = new Set<() => void>()
 function cambiar(nuevo: Partial<EstadoNube>) {
   estado = { ...estado, ...nuevo }
@@ -84,20 +90,16 @@ let temporizador: ReturnType<typeof setTimeout> | undefined
 export function iniciarNube() {
   if (!supabase) return
 
-  supabase.auth.onAuthStateChange((_evento, sesion) => {
-    const id = sesion?.user.id ?? null
-    const correo = sesion?.user.email
-    if (id === usuarioId) return // solo se renovó la sesión
-    usuarioId = id
-    if (!id) {
-      cambiar({ fase: 'sin-sesion', correo: undefined, ultima: undefined, error: undefined })
-      return
-    }
-    cambiar({ fase: 'listo', correo, ultima: leerMemoria().ultima, error: undefined })
+  supabase.auth.onAuthStateChange((evento, sesion) => {
+    // Etapa 30: abriste el enlace de "Olvidé mi contraseña" → pedimos la nueva
+    if (evento === 'PASSWORD_RECOVERY') cambiar({ nuevaClave: true })
     // Supabase pide no llamar a la nube dentro de este aviso: lo dejamos para "después"
-    setTimeout(() => void sincronizar(), 0)
+    setTimeout(() => revisarSesion(sesion), 0)
   })
-
+  // Por si Supabase tarda en contestar: no dejamos la app "cargando" para siempre
+  setTimeout(() => {
+    if (estado.fase === 'cargando') cambiar({ fase: 'sin-sesion' })
+  }, 5000)
   // Pronto después de cada cambio (esperamos 4 s por si haces varios seguidos)
   alCambiarLocal(() => {
     clearTimeout(temporizador)
@@ -106,6 +108,38 @@ export function iniciarNube() {
   // Cada 2 minutos, y en cuanto vuelve el internet
   setInterval(() => void sincronizar(), 2 * 60 * 1000)
   window.addEventListener('online', () => void sincronizar())
+}
+
+// Etapa 30: cada vez que cambia la sesión (entraste, saliste, pusiste el
+// código de tu app, se renovó el pase) decidimos qué toca.
+function revisarSesion(sesion: Session | null) {
+  const id = sesion?.user.id ?? null
+  if (!sesion || !id) {
+    usuarioId = null
+    cambiar({ fase: 'sin-sesion', correo: undefined, nombre: undefined, ultima: undefined, error: undefined, nuevaClave: false })
+    return
+  }
+  const correo = sesion.user.email
+  const meta = sesion.user.user_metadata ?? {}
+  const nombre = (meta.nombre ?? meta.full_name ?? meta.name) as string | undefined
+  // Tienes app de autenticación pero aún no pones su código: NO sincronizamos
+  if (faltaSegundoPaso(sesion)) {
+    usuarioId = null
+    cambiar({ fase: 'segundo-paso', correo, nombre })
+    return
+  }
+  if (id === usuarioId) {
+    cambiar({ correo, nombre }) // solo se renovó el pase (o cambiaste tu nombre)
+    return
+  }
+  usuarioId = id
+  cambiar({ fase: 'listo', correo, nombre, ultima: leerMemoria().ultima, error: undefined })
+  void sincronizar()
+}
+
+// Etapa 30: ya guardaste tu contraseña nueva
+export function terminarNuevaClave() {
+  cambiar({ nuevaClave: false })
 }
 
 // ── 4) Sincronizar ────────────────────────────────────────────
@@ -377,22 +411,7 @@ async function aplicar(filas: Registro[]) {
   })
 }
 
-// Entrar, crear cuenta y salir
-export async function entrar(correo: string, clave: string) {
-  const { error } = await supabase!.auth.signInWithPassword({ email: correo, password: clave })
-  if (error) throw error
-}
-
-// Devuelve true si Supabase pide confirmar el correo antes de entrar
-export async function crearCuenta(correo: string, clave: string): Promise<boolean> {
-  const { data, error } = await supabase!.auth.signUp({
-    email: correo,
-    password: clave,
-    options: { emailRedirectTo: window.location.origin },
-  })
-  if (error) throw error
-  return !data.session
-}
+// Etapa 30: entrar y crear cuenta ahora viven en nube/acceso.ts
 
 // Tus datos se quedan en este dispositivo; solo se deja de sincronizar
 export async function salir() {
