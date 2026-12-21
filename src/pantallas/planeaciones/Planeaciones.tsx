@@ -105,6 +105,9 @@ export default function Planeaciones({ ir }: Props) {
         >
           📄 PDF de la semana
         </button>
+        <button className={boton} onClick={() => ir({ tipo: 'compartir', volver })}>
+          📦 Compartir
+        </button>
       </div>
 
       {totalClases > 0 && (

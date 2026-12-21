@@ -3,7 +3,7 @@
 // Las rúbricas no son de un grupo: haces una vez "Exposición oral"
 // y la usas en todos tus grupos y periodos.
 // Desde aquí: crear (en blanco o con plantilla), editar, duplicar,
-// descargar en PDF y borrar.
+// descargar en PDF y borrar. Y compartirlas con otros docentes (etapa 25).
 // ─────────────────────────────────────────────────────────────
 import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
@@ -16,11 +16,12 @@ import {
   usoRubrica,
 } from '../../rubricas/datos'
 import EditorRubrica from './EditorRubrica'
+import type { Pantalla } from '../../App'
 
 // Qué estamos editando: una existente (id) o una nueva (borrador)
 type Edicion = { tipo: 'existente'; rubrica: Rubrica } | { tipo: 'nueva'; borrador: Omit<Rubrica, 'id' | 'creada'> }
 
-export default function Rubricas() {
+export default function Rubricas({ ir }: { ir: (p: Pantalla) => void }) {
   const rubricas = useLiveQuery(() => db.rubricas.orderBy('nombre').toArray())
   const [edicion, setEdicion] = useState<Edicion | null>(null)
   const [aviso, setAviso] = useState('')
@@ -89,6 +90,12 @@ export default function Rubricas() {
             </option>
           ))}
         </select>
+        <button
+          className="border rounded-lg px-4 py-2 bg-white sm:ml-auto"
+          onClick={() => ir({ tipo: 'compartir', volver: { tipo: 'rubricas' } })}
+        >
+          📦 Compartir / recibir
+        </button>
       </div>
 
       {aviso && (

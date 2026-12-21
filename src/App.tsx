@@ -15,6 +15,7 @@ import Rubricas from './pantallas/rubricas/Rubricas'
 import Cuenta from './pantallas/Cuenta'
 import EditorPlaneacion from './pantallas/planeaciones/EditorPlaneacion'
 import Avisos, { type PestanaAvisos } from './pantallas/avisos/Avisos'
+import Compartir from './pantallas/compartir/Compartir'
 import type { Planeacion } from './db'
 import { useNube } from './nube/sync'
 import { useAvisos } from './pantallas/agenda/avisos'
@@ -39,6 +40,7 @@ export type Pantalla =
   | { tipo: 'avisos'; grupoId: number; pestana: PestanaAvisos } // avisos para padres (etapa 23)
   // Etapa 22: una planeación. Sin id = nueva (con datos de "base").
   // "volver" = a qué pantalla regresar (la Agenda o el panel Hoy).
+  | { tipo: 'compartir'; volver: Pantalla } // compartir con otros docentes (etapa 25)
   | { tipo: 'planeacion'; id?: number; base?: Partial<Planeacion> & { fecha: string }; volver: Pantalla }
 
 export default function App() {
@@ -63,11 +65,11 @@ export default function App() {
   }
 
   const enAgenda = pantalla.tipo === 'agenda' || pantalla.tipo === 'planeacion'
-  const enRubricas = pantalla.tipo === 'rubricas'
+  const enRubricas = pantalla.tipo === 'rubricas' || pantalla.tipo === 'compartir'
   const enCuenta = pantalla.tipo === 'cuenta'
   const enInicio = pantalla.tipo === 'inicio'
   const iconoNube = { 'sin-config': '☁️', 'sin-sesion': '☁️', listo: '✅', sincronizando: '🔄', elegir: '❓', error: '⚠️' }[nube.fase]
-  const ancha = pantalla.tipo === 'agenda' || enRubricas || pantalla.tipo === 'calif' || pantalla.tipo === 'asistencia' // pantallas con tablas grandes
+  const ancha = pantalla.tipo === 'agenda' || pantalla.tipo === 'rubricas' || pantalla.tipo === 'calif' || pantalla.tipo === 'asistencia' // pantallas con tablas grandes
   const pestanaBtn = (activa: boolean) =>
     `px-3 py-1 rounded-lg text-sm font-medium ${activa ? 'bg-white text-blue-700' : 'bg-blue-500/60'}`
 
@@ -102,7 +104,7 @@ export default function App() {
         </button>
       </header>
 
-      <main className={`${ancha ? 'max-w-6xl' : pantalla.tipo === 'planeacion' || pantalla.tipo === 'avisos' ? 'max-w-3xl' : 'max-w-2xl'} mx-auto p-4 print:p-0`}>
+      <main className={`${ancha ? 'max-w-6xl' : pantalla.tipo === 'planeacion' || pantalla.tipo === 'avisos' || pantalla.tipo === 'compartir' ? 'max-w-3xl' : 'max-w-2xl'} mx-auto p-4 print:p-0`}>
         {pantalla.tipo === 'inicio' && <Inicio ir={setPantalla} />}
         {pantalla.tipo === 'grupos' && <Grupos ir={setPantalla} />}
         {pantalla.tipo === 'alumnos' && (
@@ -120,7 +122,8 @@ export default function App() {
         {pantalla.tipo === 'avisos' && (
           <Avisos grupoId={pantalla.grupoId} pestana={pantalla.pestana} ir={setPantalla} />
         )}
-        {pantalla.tipo === 'rubricas' && <Rubricas />}
+        {pantalla.tipo === 'rubricas' && <Rubricas ir={setPantalla} />}
+        {pantalla.tipo === 'compartir' && <Compartir volver={pantalla.volver} ir={setPantalla} />}
         {pantalla.tipo === 'cuenta' && <Cuenta />}
         {pantalla.tipo === 'agenda' && <Agenda pestana={pantalla.pestana} ir={setPantalla} />}
         {pantalla.tipo === 'planeacion' && (

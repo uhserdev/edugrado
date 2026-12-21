@@ -26,7 +26,16 @@ export default function Avisos({ grupoId, pestana, ir }: Props) {
       <button className="text-blue-600 mb-2" onClick={() => ir({ tipo: 'grupos' })}>
         ← Grupos
       </button>
-      <h2 className="text-lg font-semibold mb-3">Avisos para padres · {av.grupo?.nombre}</h2>
+      <div className="flex flex-wrap items-center gap-2 mb-3">
+        <h2 className="text-lg font-semibold flex-1">Avisos para padres · {av.grupo?.nombre}</h2>
+        {/* Compartir tus plantillas con otros docentes (etapa 25) */}
+        <button
+          className="text-sm border rounded-lg px-3 py-1 bg-white"
+          onClick={() => ir({ tipo: 'compartir', volver: { tipo: 'avisos', grupoId, pestana } })}
+        >
+          📦 Compartir plantillas
+        </button>
+      </div>
 
       <nav className="flex gap-1 mb-4 border-b">
         {PESTANAS.map((p) => (
