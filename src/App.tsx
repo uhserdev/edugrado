@@ -20,6 +20,8 @@ import Avisos, { type PestanaAvisos } from './pantallas/avisos/Avisos'
 import Compartir from './pantallas/compartir/Compartir'
 import CierreCiclo from './pantallas/ciclo/CierreCiclo'
 import Diario from './pantallas/diario/Diario'
+import Portafolio from './pantallas/portafolio/Portafolio'
+import Estadisticas from './pantallas/estadisticas/Estadisticas'
 import type { Planeacion } from './db'
 import { useNube } from './nube/sync'
 import { useAvisos } from './pantallas/agenda/avisos'
@@ -51,10 +53,13 @@ export type Pantalla =
   | { tipo: 'avisos'; grupoId: number; pestana: PestanaAvisos; alumnoId?: number; plantilla?: string; volver?: Pantalla }
   // Etapa 22: una planeación. Sin id = nueva (con datos de "base").
   // "volver" = a qué pantalla regresar (la Agenda o el panel Hoy).
-  | { tipo: 'compartir'; volver: Pantalla } // compartir con otros docentes (etapa 25)
+  | { tipo: 'compartir'; volver: Pantalla; inicial?: 'calendario' | 'recibir' } // compartir con otros docentes (etapa 25; calendario: etapa 34)
   | { tipo: 'ciclo' } // cerrar el ciclo escolar (etapa 28)
   // Diario de seguimiento de un grupo (etapa 29). Con alumnoId: solo ese alumno.
   | { tipo: 'diario'; grupoId: number; alumnoId?: number; volver?: Pantalla }
+  // Portafolio de evidencias (etapa 35). Con alumnoId: solo ese alumno.
+  | { tipo: 'portafolio'; grupoId: number; alumnoId?: number; volver?: Pantalla }
+  | { tipo: 'estadisticas'; grupoId: number } // gráficas del grupo (etapa 36)
   | { tipo: 'planeacion'; id?: number; base?: Partial<Planeacion> & { fecha: string }; volver: Pantalla }
 
 // Etapa 26: la notificación "te falta pasar lista" abre la app con
@@ -151,7 +156,7 @@ export default function App() {
           : ''
   const textoNube =
     nube.fase === 'listo' ? 'Sincronizado' : nube.fase === 'sincronizando' ? 'Sincronizando…' : nube.fase === 'error' ? 'Sin sincronizar' : nube.fase === 'elegir' ? 'Elige tus datos' : 'Solo en este aparato'
-  const ancha = pantalla.tipo === 'agenda' || pantalla.tipo === 'rubricas' || pantalla.tipo === 'calif' || pantalla.tipo === 'asistencia' // pantallas con tablas grandes
+  const ancha = pantalla.tipo === 'agenda' || pantalla.tipo === 'rubricas' || pantalla.tipo === 'calif' || pantalla.tipo === 'asistencia' || pantalla.tipo === 'portafolio' || pantalla.tipo === 'estadisticas' // pantallas con tablas, fotos o gráficas
 
   return (
     <div className="min-h-dvh bg-papel text-slate-800 md:pl-60 print:pl-0">
@@ -240,8 +245,18 @@ export default function App() {
             ir={setPantalla}
           />
         )}
+        {pantalla.tipo === 'portafolio' && (
+          <Portafolio
+            key={`${pantalla.grupoId}-${pantalla.alumnoId ?? ''}`}
+            grupoId={pantalla.grupoId}
+            alumnoId={pantalla.alumnoId}
+            volver={pantalla.volver}
+            ir={setPantalla}
+          />
+        )}
+        {pantalla.tipo === 'estadisticas' && <Estadisticas key={pantalla.grupoId} grupoId={pantalla.grupoId} ir={setPantalla} />}
         {pantalla.tipo === 'rubricas' && <Rubricas ir={setPantalla} />}
-        {pantalla.tipo === 'compartir' && <Compartir volver={pantalla.volver} ir={setPantalla} />}
+        {pantalla.tipo === 'compartir' && <Compartir key={pantalla.inicial ?? ''} volver={pantalla.volver} inicial={pantalla.inicial} ir={setPantalla} />}
         {pantalla.tipo === 'cuenta' && (
           <>
             <Cuenta />

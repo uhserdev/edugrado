@@ -27,7 +27,7 @@ export default function Agenda({ pestana, ir }: Props) {
       <Pestanas<PestanaAgenda> opciones={pestanas} activa={pestana} elegir={(id) => ir({ tipo: 'agenda', pestana: id })} />
       {pestana === 'horario' && <Horario ir={ir} />}
       {pestana === 'planeaciones' && <Planeaciones ir={ir} />}
-      {pestana === 'calendario' && <Calendario />}
+      {pestana === 'calendario' && <Calendario ir={ir} />}
       {pestana === 'recordatorios' && <Recordatorios />}
       {pestana === 'pdf' && <MisPdf ir={ir} />}
     </section>

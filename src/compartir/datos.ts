@@ -1,13 +1,14 @@
 // ─────────────────────────────────────────────────────────────
 // compartir/datos.ts — Guardar en TU app lo que recibiste (etapa 25)
 // y entregar el archivo cuando compartes.
-// Lo que se agrega aquí también se sube a tu cuenta solo: las tres
-// tablas ya están en TABLAS_SINC (nube/registro.ts).
+// Lo que se agrega aquí también se sube a tu cuenta solo: las tablas
+// ya están en TABLAS_SINC (nube/registro.ts). Etapa 34: + calendario.
 // ─────────────────────────────────────────────────────────────
-import { db, hoy, type Planeacion, type PlantillaAviso } from '../db'
+import { db, hoy, type EventoCalendario, type Planeacion, type PlantillaAviso } from '../db'
 import { entregarArchivo } from '../archivos'
 import { sumarDias } from '../inicio/resumen'
 import { planeacionVacia } from '../planeaciones/calculo'
+import { faltantes } from '../calendario/calculo'
 import { firmaPlantilla, firmaRubrica, nombreLibre, resumenPaquete, type Paquete } from './paquete'
 
 // Descarga (o comparte, en el teléfono) el paquete como archivo .json
@@ -31,6 +32,11 @@ export interface OpcionesImportar {
   planeaciones: number[]
   lunes: string // semana donde se pegan las planeaciones
   grupoId?: number // grupo para las planeaciones (opcional)
+  // Etapa 34: días del calendario elegidos y qué hacer con los tuyos:
+  //   'agregar'    → solo se suman los que te faltan (lo tuyo se queda)
+  //   'reemplazar' → se borra TODO tu calendario y queda el que recibiste
+  calendario?: number[]
+  modoCalendario?: 'agregar' | 'reemplazar'
 }
 
 // Agrega lo elegido. Todo en UNA transacción: o entra todo, o nada.
@@ -39,7 +45,8 @@ export async function importarPaquete(p: Paquete, o: OpcionesImportar) {
   let r = 0
   let t = 0
   let pl = 0
-  await db.transaction('rw', db.rubricas, db.plantillasAviso, db.planeaciones, async () => {
+  let c = 0
+  await db.transaction('rw', [db.rubricas, db.plantillasAviso, db.planeaciones, db.calendario], async () => {
     const usadosR = new Set((await db.rubricas.toArray()).map((x) => x.nombre.trim().toLowerCase()))
     for (const i of o.rubricas) {
       const rub = p.rubricas[i]
@@ -70,6 +77,19 @@ export async function importarPaquete(p: Paquete, o: OpcionesImportar) {
       await db.planeaciones.add(nueva as Planeacion)
       pl++
     }
+
+    // Etapa 34: el calendario escolar
+    const elegidos = (o.calendario ?? []).map((i) => p.calendario[i]).filter(Boolean)
+    if (elegidos.length) {
+      if (o.modoCalendario === 'reemplazar') {
+        // "delete" uno por uno (no "clear") para que la sincronización
+        // se entere y también los quite de tus otros aparatos
+        await db.calendario.bulkDelete(await db.calendario.toCollection().primaryKeys())
+      }
+      const nuevos = faltantes(elegidos, await db.calendario.toArray())
+      await db.calendario.bulkAdd(nuevos.map((e) => ({ ...e })) as EventoCalendario[])
+      c = nuevos.length
+    }
   })
-  return { rubricas: r, plantillas: t, planeaciones: pl }
+  return { rubricas: r, plantillas: t, planeaciones: pl, calendario: c }
 }

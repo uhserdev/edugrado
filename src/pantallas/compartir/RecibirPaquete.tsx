@@ -4,13 +4,16 @@
 //   2. Ves qué trae y marcas lo que quieres
 //   3. "Agregar a mi app"
 // Nada se guarda hasta el paso 3.
+// Etapa 34: también el calendario escolar (sumarlo o reemplazar el tuyo).
 // ─────────────────────────────────────────────────────────────
 import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, esActivo, hoy } from '../../db'
 import { sumarDias } from '../../inicio/resumen'
 import { lunesDe, nombreSemana, tituloDe } from '../../planeaciones/calculo'
-import { firmaPlantilla, firmaRubrica, leerEntrada, resumenPaquete, type Paquete } from '../../compartir/paquete'
+import { firmaPlantilla, firmaRubrica, leerEntrada, resumenPaquete, yaTienesEvento, type Paquete } from '../../compartir/paquete'
+import { NOMBRE_TIPO, rangoTexto } from '../../calendario/calculo'
+import { PUNTO } from '../../calendario/colores'
 import { firmasExistentes, importarPaquete } from '../../compartir/datos'
 
 const DIAS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado']
@@ -24,6 +27,10 @@ interface Revision {
   selR: Set<number>
   selT: Set<number>
   selP: Set<number>
+  repetidosC: Set<number> // etapa 34: días del calendario que ya tienes
+  selC: Set<number>
+  modoC: 'agregar' | 'reemplazar'
+  cuantosTengo: number // cuántas fechas tiene ya tu calendario
 }
 
 const indices = (n: number) => [...Array(n).keys()]
@@ -50,6 +57,8 @@ export default function RecibirPaquete() {
     const ya = await firmasExistentes()
     const repetidasR = new Set(indices(p.rubricas.length).filter((i) => ya.rubricas.has(firmaRubrica(p.rubricas[i]))))
     const repetidasT = new Set(indices(p.plantillas.length).filter((i) => ya.plantillas.has(firmaPlantilla(p.plantillas[i]))))
+    const miCalendario = await db.calendario.toArray()
+    const repetidosC = new Set(indices(p.calendario.length).filter((i) => yaTienesEvento(p.calendario[i], miCalendario)))
     setRev({
       paquete: p,
       descartados: lectura.descartados,
@@ -59,6 +68,10 @@ export default function RecibirPaquete() {
       selR: new Set(indices(p.rubricas.length).filter((i) => !repetidasR.has(i))),
       selT: new Set(indices(p.plantillas.length).filter((i) => !repetidasT.has(i))),
       selP: new Set(indices(p.planeaciones.length)),
+      repetidosC,
+      selC: new Set(indices(p.calendario.length).filter((i) => !repetidosC.has(i))),
+      modoC: 'agregar',
+      cuantosTengo: miCalendario.length,
     })
   }
 
@@ -73,16 +86,25 @@ export default function RecibirPaquete() {
 
   async function agregar() {
     if (!rev) return
+    if (
+      rev.modoC === 'reemplazar' &&
+      rev.selC.size > 0 &&
+      rev.cuantosTengo > 0 &&
+      !confirm(`Se borrarán las ${rev.cuantosTengo} fechas de tu calendario y quedarán solo las que recibiste. ¿Seguir?`)
+    )
+      return
     const r = await importarPaquete(rev.paquete, {
       rubricas: [...rev.selR],
       plantillas: [...rev.selT],
       planeaciones: [...rev.selP],
       lunes,
       grupoId,
+      calendario: [...rev.selC],
+      modoCalendario: rev.modoC,
     })
     setRev(null)
     setPegado('')
-    setListo(`✅ Agregado a tu app: ${resumenPaquete({ rubricas: Array(r.rubricas), plantillas: Array(r.plantillas), planeaciones: Array(r.planeaciones) })}.`)
+    setListo(`✅ Agregado a tu app: ${resumenPaquete({ rubricas: Array(r.rubricas), plantillas: Array(r.plantillas), planeaciones: Array(r.planeaciones), calendario: Array(r.calendario) })}.`)
   }
 
   const caja = 'bg-white rounded-xl shadow p-4 mb-3'
@@ -93,7 +115,7 @@ export default function RecibirPaquete() {
       <div>
         {listo && (
           <p className="bg-green-50 text-green-800 rounded-lg p-3 mb-3" role="status">
-            {listo} Las encuentras en 📐 Rúbricas, en Avisos para padres (⭐) y en 🗓️ Agenda → Planeaciones.
+            {listo} Las encuentras en 📐 Rúbricas, en Avisos para padres (⭐) y en 🗓️ Agenda (Planeaciones y Calendario).
           </p>
         )}
         <div className={caja}>
@@ -136,15 +158,16 @@ export default function RecibirPaquete() {
 
   // ── Paso 2: elegir ──
   const p = rev.paquete
-  const alternar = (campo: 'selR' | 'selT' | 'selP', i: number) => {
+  type Campo = 'selR' | 'selT' | 'selP' | 'selC'
+  const alternar = (campo: Campo, i: number) => {
     const s = new Set(rev[campo])
     if (s.has(i)) s.delete(i)
     else s.add(i)
     setRev({ ...rev, [campo]: s })
   }
-  const total = rev.selR.size + rev.selT.size + rev.selP.size
+  const total = rev.selR.size + rev.selT.size + rev.selP.size + rev.selC.size
   const yaLaTienes = <span className="text-xs bg-slate-100 text-slate-600 rounded px-1 ml-1">ya tienes una igual</span>
-  const casilla = (campo: 'selR' | 'selT' | 'selP', i: number, texto: string, detalle: string, repetida = false) => (
+  const casilla = (campo: Campo, i: number, texto: string, detalle: string, repetida = false) => (
     <label key={i} className="flex items-start gap-2 py-1 cursor-pointer">
       <input type="checkbox" className="mt-1" checked={rev[campo].has(i)} onChange={() => alternar(campo, i)} />
       <span>
@@ -220,6 +243,65 @@ export default function RecibirPaquete() {
                 acomoda sola en esa clase.
               </p>
             </div>
+          )}
+        </div>
+      )}
+
+      {/* Etapa 34: el calendario escolar */}
+      {p.calendario.length > 0 && (
+        <div className={caja}>
+          <h3 className="font-semibold">
+            Calendario escolar
+            {p.calendario.length > 1 && (
+              <button
+                className="text-xs text-blue-700 ml-2 font-normal"
+                onClick={() =>
+                  setRev({ ...rev, selC: rev.selC.size === p.calendario.length ? new Set() : new Set(indices(p.calendario.length)) })
+                }
+              >
+                {rev.selC.size === p.calendario.length ? 'Quitar todas' : 'Marcar todas'}
+              </button>
+            )}
+          </h3>
+          <div className="max-h-72 overflow-y-auto">
+            {p.calendario.map((e, i) => (
+              <label key={i} className="flex items-start gap-2 py-1 cursor-pointer">
+                <input type="checkbox" className="mt-1" checked={rev.selC.has(i)} onChange={() => alternar('selC', i)} />
+                <span className={`mt-2 h-2.5 w-2.5 shrink-0 rounded-full ${PUNTO[e.tipo]}`} />
+                <span>
+                  {e.nombre}
+                  {rev.repetidosC.has(i) && yaLaTienes}
+                  <span className="block text-xs text-slate-500">
+                    {rangoTexto(e.inicio, e.fin, true)} · {NOMBRE_TIPO[e.tipo]}
+                  </span>
+                </span>
+              </label>
+            ))}
+          </div>
+          {rev.cuantosTengo > 0 && (
+            <fieldset className="mt-2 pt-2 border-t space-y-1 text-sm">
+              <legend className="sr-only">Qué hacer con tu calendario</legend>
+              <label className="flex items-start gap-2">
+                <input type="radio" className="mt-1" checked={rev.modoC === 'agregar'} onChange={() => setRev({ ...rev, modoC: 'agregar' })} />
+                <span>
+                  <b>Sumar</b> a mi calendario (solo lo que me falta)
+                </span>
+              </label>
+              <label className="flex items-start gap-2">
+                <input
+                  type="radio"
+                  className="mt-1"
+                  checked={rev.modoC === 'reemplazar'}
+                  onChange={() => setRev({ ...rev, modoC: 'reemplazar', selC: new Set(indices(p.calendario.length)) })}
+                />
+                <span>
+                  <b>Reemplazar</b> mi calendario por este
+                  <span className="block text-xs text-slate-500">
+                    Útil si la escuela cambió una fecha: se borran tus {rev.cuantosTengo} fechas y quedan las que recibiste.
+                  </span>
+                </span>
+              </label>
+            </fieldset>
           )}
         </div>
       )}

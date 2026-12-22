@@ -41,6 +41,7 @@ export const TABLAS_SINC = [
   'plantillasAviso',
   'diario', // etapa 29
   'calendario', // etapa 33
+  'evidencias', // etapa 35 (la foto completa va aparte: nube/fotos.ts)
 ] as const
 
 // Campos que agregamos a cada registro sincronizado
@@ -79,8 +80,9 @@ export function claveTexto(t: Table, fila: Record<string, unknown>): string {
 }
 
 // Campos que se quedan SOLO en este aparato y nunca suben a la nube:
-// el archivo PDF (va a Storage) y los que empiezan con "_".
-export const esCampoLocal = (campo: string) => campo === 'archivo' || campo.startsWith('_')
+// el archivo PDF (va a Storage), la foto de una evidencia (etapa 35,
+// también va a Storage) y los que empiezan con "_".
+export const esCampoLocal = (campo: string) => campo === 'archivo' || campo === 'foto' || campo.startsWith('_')
 
 // ¿Es la actualización de la base de datos (db.version(...).upgrade)?
 // Ahí ponemos las marcas a mano, así que los hooks no deben hacer nada.

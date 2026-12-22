@@ -50,6 +50,7 @@ export const NOMBRES_TABLAS: Record<string, string> = {
   plantillasAviso: 'Plantillas de avisos',
   diario: 'Anotaciones del diario',
   calendario: 'Días del calendario escolar', // etapa 33
+  evidencias: 'Evidencias del portafolio (fotos)', // etapa 35
 }
 
 // Tablas que el resumen no muestra (son "por dentro" de otras)

@@ -301,6 +301,30 @@ export interface EventoCalendario {
   sep?: 0 | 1 // 1 = vino del calendario oficial que precarga la app
 }
 
+// ── Portafolio de evidencias (Etapa 35) ───────────────────────
+
+// Una foto de un trabajo de UN alumno: una maqueta, una hoja del
+// cuaderno, un dibujo, un examen… con su título, fecha y comentario.
+export interface Evidencia {
+  id: number
+  grupoId: number
+  alumnoId: number
+  fecha: string // "2026-12-21"
+  titulo: string // "Maqueta del sistema solar"
+  comentario: string // tu observación (opcional, puede ir vacío)
+  actividadId?: number // la actividad de calificaciones (opcional)
+  destacada: 0 | 1 // 1 = de las mejores (para juntas y para el PDF)
+  // Foto chiquita (unos 15 KB) escrita como texto "data:image/jpeg;base64,…".
+  // Viaja con el registro, así tus otros aparatos ven la galería al instante.
+  miniatura: string
+  ancho: number // tamaño de la foto completa, en pixeles
+  alto: number
+  // La foto completa (unos 300 KB). Se queda en ESTE aparato; a la nube
+  // va aparte, a Supabase Storage (ver nube/fotos.ts).
+  foto?: Blob
+  _subida?: 0 | 1 // 1 = la foto completa ya está en la nube (solo este aparato)
+}
+
 // ── Nube (Etapa 18) ───────────────────────────────────────────
 
 // Un registro que borraste y que todavía hay que avisar a la nube.
@@ -336,6 +360,7 @@ export const db = new Dexie('EduGradoDB') as Dexie & {
   plantillasAviso: EntityTable<PlantillaAviso, 'id'>
   diario: EntityTable<EntradaDiario, 'id'>
   calendario: EntityTable<EventoCalendario, 'id'>
+  evidencias: EntityTable<Evidencia, 'id'>
 }
 
 // 3) Indicamos qué campos se pueden buscar rápido.
@@ -432,6 +457,13 @@ db.version(9).stores({
 // Buscamos por fecha de inicio (para ordenar y ver lo que viene).
 db.version(10).stores({
   calendario: '++id, inicio',
+})
+
+// Versión 11 (Etapa 35): el portafolio de evidencias (fotos de trabajos).
+// Buscamos por alumno (su portafolio), por grupo y por fecha.
+// (La etapa 34, compartir el calendario, no cambió la base de datos.)
+db.version(11).stores({
+  evidencias: '++id, alumnoId, grupoId, fecha',
 })
 
 // Fecha de hoy en formato AAAA-MM-DD (hora local)

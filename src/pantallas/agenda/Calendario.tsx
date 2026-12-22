@@ -5,9 +5,12 @@
 // calendario oficial de la SEP y luego lo ajustas a tu escuela.
 // El resto de la app lo respeta: Hoy, Pasar lista, reportes de
 // asistencia, planeaciones y notificaciones.
+// Etapa 34: botones para compartirlo con tus compañeros o recibir el
+// de tu escuela (usa 📦 Compartir, igual que rúbricas y planeaciones).
 // ─────────────────────────────────────────────────────────────
 import { useState } from 'react'
-import { CalendarPlus, ChevronLeft, ChevronRight, Download, Pencil, Trash2 } from 'lucide-react'
+import { CalendarPlus, ChevronLeft, ChevronRight, Download, Inbox, Pencil, Share2, Trash2 } from 'lucide-react'
+import type { Pantalla } from '../../App'
 import { hoy, type EventoCalendario, type TipoCalendario } from '../../db'
 import { sumarDias } from '../../inicio/resumen'
 import {
@@ -55,7 +58,7 @@ const nombreMes = (mes: string) => {
   return t[0].toUpperCase() + t.slice(1)
 }
 
-export default function Calendario() {
+export default function Calendario({ ir }: { ir: (p: Pantalla) => void }) {
   const eventos = useCalendario()
   const fechaHoy = hoy()
   const [mes, setMes] = useState(fechaHoy.slice(0, 7))
@@ -64,6 +67,11 @@ export default function Calendario() {
   const [verPasados, setVerPasados] = useState(false)
 
   if (!eventos) return <p className="p-4">Cargando…</p>
+
+  // Etapa 34: ir a 📦 Compartir y regresar aquí al terminar
+  const aqui: Pantalla = { tipo: 'agenda', pestana: 'calendario' }
+  const compartir = () => ir({ tipo: 'compartir', volver: aqui, inicial: 'calendario' })
+  const recibir = () => ir({ tipo: 'compartir', volver: aqui, inicial: 'recibir' })
 
   const oficial = CALENDARIOS_OFICIALES[0]
   const porCargar = faltantes(oficial.eventos, eventos).length
@@ -127,6 +135,9 @@ export default function Calendario() {
             </Boton>
             <Boton variante="secundario" onClick={() => setEditando({ tipo: 'festivo', nombre: '', inicio: fechaHoy, fin: fechaHoy })}>
               Capturar a mano
+            </Boton>
+            <Boton variante="tenue" onClick={recibir}>
+              <Inbox size={17} /> Recibir el de mi escuela
             </Boton>
           </div>
           <p className="mt-2 text-xs text-slate-500">Fuente: {oficial.fuente}. Después puedes cambiar o agregar días de tu escuela o tu estado.</p>
@@ -215,6 +226,12 @@ export default function Calendario() {
             <div className="mb-2 flex flex-wrap gap-2">
               <Boton variante="secundario" onClick={() => setEditando({ tipo: 'festivo', nombre: '', inicio: fechaHoy, fin: fechaHoy })}>
                 <CalendarPlus size={17} /> Agregar
+              </Boton>
+              <Boton variante="secundario" onClick={compartir}>
+                <Share2 size={17} /> Compartir con compañeros
+              </Boton>
+              <Boton variante="tenue" onClick={recibir}>
+                <Inbox size={17} /> Recibir
               </Boton>
               {porCargar > 0 && (
                 <Boton variante="tenue" onClick={precargar}>

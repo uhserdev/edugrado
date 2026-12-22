@@ -13,6 +13,7 @@
 //   tabla | clave | datos (el registro en JSON) | modificado | borrado
 // Etapa 20: los archivos PDF de la agenda van aparte, a Storage
 // (nube/pdfs.ts). Aquí solo los llamamos en el momento correcto.
+// Etapa 35: lo mismo con las fotos del portafolio (nube/fotos.ts).
 // ─────────────────────────────────────────────────────────────
 import { useSyncExternalStore } from 'react'
 import type { Table } from 'dexie'
@@ -20,6 +21,7 @@ import { db } from '../db'
 import { supabase } from './cliente'
 import { TABLAS_SINC, alCambiarLocal, claveTexto, esCampoLocal, llaveDe, marcarNube, type Marcas } from './registro'
 import { bajarPdfs, borrarPdfs, subirPdfs, traducirErrorPdf } from './pdfs'
+import { borrarFotos, subirFotos, traducirErrorFoto } from './fotos'
 import { faltaSegundoPaso } from './acceso'
 import type { Session } from '@supabase/supabase-js'
 
@@ -44,6 +46,7 @@ export interface EstadoNube {
   conteos?: { local: number; nube: number }
   pdf?: string // etapa 20: qué PDF se está subiendo o bajando
   errorPdf?: string // etapa 20: si los PDF fallaron (lo demás sí se sincronizó)
+  errorFotos?: string // etapa 35: si las fotos del portafolio fallaron
 }
 
 let estado: EstadoNube = { fase: supabase ? 'cargando' : 'sin-config' }
@@ -76,6 +79,8 @@ interface Memoria {
   conocidas?: string[]
 }
 let usuarioId: string | null = null
+// Etapa 35: el portafolio lo necesita para bajar una foto cuando la abres
+export const usuarioNube = () => usuarioId
 const claveMemoria = () => `edugrado:nube:${usuarioId}`
 function leerMemoria(): Memoria {
   const t = localStorage.getItem(claveMemoria())
@@ -182,6 +187,11 @@ export async function sincronizar(): Promise<void> {
     // Orden importante: primero el PDF y después los datos de la agenda.
     // Así, cuando otro aparato vea "hay versión nueva", el PDF ya estará arriba.
     let errorPdf = await pasoPdf(() => subirPdfs(usuarioId!, (pdf) => cambiar({ pdf })))
+    // Etapa 35: las fotos nuevas, también ANTES de sus registros
+    const errorFotos = await pasoArchivo(
+      () => subirFotos(usuarioId!, (pdf) => cambiar({ pdf })),
+      traducirErrorFoto,
+    )
     await subir()
     const conocidas = new Set(memoria.conocidas ?? [])
     if (TABLAS_SINC.some((t) => !conocidas.has(t))) memoria.cursor = '1970-01-01T00:00:00Z'
@@ -190,7 +200,7 @@ export async function sincronizar(): Promise<void> {
     errorPdf ??= await pasoPdf(() => bajarPdfs(usuarioId!, (pdf) => cambiar({ pdf })))
     memoria.ultima = Date.now()
     guardarMemoria(memoria)
-    cambiar({ fase: 'listo', ultima: memoria.ultima, error: undefined, pdf: undefined, errorPdf })
+    cambiar({ fase: 'listo', ultima: memoria.ultima, error: undefined, pdf: undefined, errorPdf, errorFotos })
   } catch (e) {
     console.error('Sincronización:', e)
     cambiar({ fase: 'error', error: textoError(e), pdf: undefined })
@@ -203,12 +213,17 @@ export async function sincronizar(): Promise<void> {
 // NO detenemos todo: tus grupos, notas, etc. se sincronizan igual.
 // Devuelve el mensaje de error, o undefined si todo salió bien.
 async function pasoPdf(paso: () => Promise<void>): Promise<string | undefined> {
+  return pasoArchivo(paso, traducirErrorPdf)
+}
+
+// Etapa 35: igual para cualquier archivo (PDF o fotos), con su traductor de errores
+async function pasoArchivo(paso: () => Promise<void>, traducir: (m: string) => string): Promise<string | undefined> {
   try {
     await paso()
     return undefined
   } catch (e) {
-    console.error('PDF de la agenda:', e)
-    return traducirErrorPdf(textoError(e))
+    console.error('Archivos en la nube:', e)
+    return traducir(textoError(e))
   }
 }
 
@@ -336,6 +351,15 @@ async function subir() {
         await borrarPdfs(usuarioId!, agendasBorradas)
       } catch (e) {
         console.warn('No se pudo borrar el PDF de la nube (no pasa nada grave):', e)
+      }
+    }
+    // Etapa 35: lo mismo con las fotos de las evidencias borradas
+    const evidenciasBorradas = pedazo.filter((b) => b.tabla === 'evidencias').map((b) => Number(JSON.parse(b.clave)))
+    if (evidenciasBorradas.length) {
+      try {
+        await borrarFotos(usuarioId!, evidenciasBorradas)
+      } catch (e) {
+        console.warn('No se pudo borrar la foto de la nube (no pasa nada grave):', e)
       }
     }
     // Quitamos de la lista solo los que no volvieron a cambiar mientras subían

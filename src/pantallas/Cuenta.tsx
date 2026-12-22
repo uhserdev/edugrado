@@ -95,6 +95,12 @@ export default function Cuenta() {
             <Mensaje tono="error">PDF de la agenda: {nube.errorPdf}</Mensaje>
           </div>
         )}
+        {/* Etapa 35: las fotos del portafolio fallaron (lo demás sí se sincronizó) */}
+        {nube.errorFotos && (
+          <div className="mt-2">
+            <Mensaje tono="error">Fotos del portafolio: {nube.errorFotos}</Mensaje>
+          </div>
+        )}
         <p className="mt-3 text-xs leading-relaxed text-slate-500">
           Se sincroniza sola cada 2 minutos, poco después de cada cambio y cuando vuelve el internet. Sin internet puedes seguir
           trabajando: los cambios suben después. Los PDF de la agenda también se respaldan.

@@ -10,9 +10,11 @@ import { claseEstado, textoEstado, textoNecesita } from './colores'
 import Modal from './Modal'
 import { descargarBoletas, mapaObservaciones } from '../../reportes/generar'
 import DiarioResumen from '../diario/DiarioResumen'
+import PortafolioResumen from '../portafolio/PortafolioResumen'
 
 // Etapa 26: "avisar" abre los avisos para padres con este alumno ya elegido.
 // Etapa 29: "verDiario" abre su diario de seguimiento.
+// Etapa 35: "verPortafolio" abre su portafolio de evidencias.
 type Props = {
   calif: CalifListo
   alumnoId: number
@@ -20,9 +22,10 @@ type Props = {
   cerrar: () => void
   avisar?: () => void
   verDiario?: () => void
+  verPortafolio?: () => void
 }
 
-export default function FichaAlumno({ calif, alumnoId, periodoId, cerrar, avisar, verDiario }: Props) {
+export default function FichaAlumno({ calif, alumnoId, periodoId, cerrar, avisar, verDiario, verPortafolio }: Props) {
   const { datos, alumnos, resultados } = calif
   const { cfg } = datos
   const alumno = alumnos.find((a) => a.id === alumnoId)
@@ -89,6 +92,8 @@ export default function FichaAlumno({ calif, alumnoId, periodoId, cerrar, avisar
 
         {/* Etapa 29: lo último de su diario */}
         {verDiario && <DiarioResumen alumnoId={alumnoId} abrir={verDiario} />}
+        {/* Etapa 35: sus últimas evidencias */}
+        {verPortafolio && <PortafolioResumen alumnoId={alumnoId} abrir={verPortafolio} />}
 
         {alertas.length > 0 && (
           <div className="flex flex-wrap gap-1">

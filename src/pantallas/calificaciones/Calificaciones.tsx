@@ -116,6 +116,7 @@ export default function Calificaciones({ grupoId, pestana, ir }: Props) {
             ir({ tipo: 'avisos', grupoId, pestana: 'enviar', alumnoId: fichaDe, volver: { tipo: 'calif', grupoId, pestana } })
           }
           verDiario={() => ir({ tipo: 'diario', grupoId, alumnoId: fichaDe, volver: { tipo: 'calif', grupoId, pestana } })}
+          verPortafolio={() => ir({ tipo: 'portafolio', grupoId, alumnoId: fichaDe, volver: { tipo: 'calif', grupoId, pestana } })}
         />
       )}
     </section>

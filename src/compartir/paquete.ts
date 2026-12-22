@@ -1,6 +1,8 @@
 // ─────────────────────────────────────────────────────────────
 // compartir/paquete.ts — El "paquete" para compartir con otros
 // docentes (etapa 25): rúbricas, plantillas de avisos y planeaciones.
+// Etapa 34: también el calendario escolar (los días sin clase), para
+// que una sola persona lo capture y toda la escuela lo reciba.
 //
 // Un paquete es un objeto JSON sencillo. Viaja de dos formas:
 //   • Como ARCHIVO .json (por WhatsApp, correo, USB…)
@@ -12,10 +14,14 @@
 // versión o hecho a propósito para romper algo; por eso revisamos
 // cada campo, recortamos textos largos y descartamos lo raro.
 // ─────────────────────────────────────────────────────────────
-import type { NivelRubrica, Planeacion, PlantillaAviso, Rubrica } from '../db'
+import type { EventoCalendario, NivelRubrica, Planeacion, PlantillaAviso, Rubrica, TipoCalendario } from '../db'
+import { NOMBRE_TIPO, mismoEvento, validarEvento } from '../calendario/calculo'
 import { nuevoId } from '../rubricas/calculo'
 
-export const FORMATO = 1 // súbelo si algún día cambia la forma del paquete
+// Súbelo si algún día cambia la forma del paquete.
+// Etapa 34: formato 2 = puede traer calendario. Un paquete SIN calendario
+// se sigue marcando como 1, así lo abren también las apps sin actualizar.
+export const FORMATO = 2
 const PREFIJO = 'EDUGRADO1.' // así empieza el código de texto
 
 // ── Qué lleva el paquete ─────────────────────────────────────
@@ -42,6 +48,10 @@ export const CAMPOS_PLAN = [
 type CampoPlan = (typeof CAMPOS_PLAN)[number]
 export type PlanCompartido = Pick<Planeacion, CampoPlan | 'horaInicio' | 'horaFin'> & { dia: number }
 
+// Etapa 34: un día (o varios) del calendario escolar. Viaja tal cual,
+// sin id: quien lo recibe le pone el suyo.
+export type EventoCompartido = Omit<EventoCalendario, 'id'>
+
 export interface Paquete {
   app: 'EduGrado'
   formato: number
@@ -50,7 +60,12 @@ export interface Paquete {
   rubricas: RubricaCompartida[]
   plantillas: PlantillaCompartida[]
   planeaciones: PlanCompartido[]
+  calendario: EventoCompartido[] // etapa 34 (vacío si no se comparte)
 }
+
+// Las "partes" de un paquete (lo que se puede contar). El calendario es
+// opcional para que el código viejo que no lo usa siga funcionando.
+export type Partes = Pick<Paquete, 'rubricas' | 'plantillas' | 'planeaciones'> & { calendario?: EventoCompartido[] }
 
 // ── Armar un paquete (al ENVIAR) ─────────────────────────────
 
@@ -71,20 +86,31 @@ export function planACompartir(p: Planeacion, lunes: string): PlanCompartido {
   return salida
 }
 
-export function crearPaquete(
-  partes: Pick<Paquete, 'rubricas' | 'plantillas' | 'planeaciones'>,
-  de: string,
-  creado: string,
-): Paquete {
-  return { app: 'EduGrado', formato: FORMATO, creado, de: de.trim(), ...partes }
+// Etapa 34: del calendario se comparte todo menos el id
+export function eventoACompartir(e: EventoCalendario): EventoCompartido {
+  const salida: EventoCompartido = { tipo: e.tipo, nombre: e.nombre, inicio: e.inicio, fin: e.fin }
+  if (e.sep === 1) salida.sep = 1
+  return salida
 }
 
-export function totalDe(p: Pick<Paquete, 'rubricas' | 'plantillas' | 'planeaciones'>): number {
-  return p.rubricas.length + p.plantillas.length + p.planeaciones.length
+export function crearPaquete(partes: Partes, de: string, creado: string): Paquete {
+  const calendario = partes.calendario ?? []
+  return {
+    app: 'EduGrado',
+    formato: calendario.length ? FORMATO : 1,
+    creado,
+    de: de.trim(),
+    ...partes,
+    calendario,
+  }
+}
+
+export function totalDe(p: Partes): number {
+  return p.rubricas.length + p.plantillas.length + p.planeaciones.length + (p.calendario?.length ?? 0)
 }
 
 // "2 rúbricas, 1 plantilla" (para nombres de archivo y mensajes)
-export function resumenPaquete(p: Pick<Paquete, 'rubricas' | 'plantillas' | 'planeaciones'>): string {
+export function resumenPaquete(p: Partes): string {
   const partes: string[] = []
   const n = (cuantos: number, uno: string, varios: string) => {
     if (cuantos > 0) partes.push(`${cuantos} ${cuantos === 1 ? uno : varios}`)
@@ -92,13 +118,14 @@ export function resumenPaquete(p: Pick<Paquete, 'rubricas' | 'plantillas' | 'pla
   n(p.rubricas.length, 'rúbrica', 'rúbricas')
   n(p.plantillas.length, 'plantilla', 'plantillas')
   n(p.planeaciones.length, 'planeación', 'planeaciones')
+  n(p.calendario?.length ?? 0, 'fecha del calendario', 'fechas del calendario')
   return partes.join(', ') || 'vacío'
 }
 
 // ── Leer un paquete (al RECIBIR) ─────────────────────────────
 
 // Límites para que un archivo enorme o malicioso no llene la app
-const MAX = { rubricas: 50, plantillas: 50, planeaciones: 60, niveles: 10, criterios: 30 }
+const MAX = { rubricas: 50, plantillas: 50, planeaciones: 60, calendario: 300, niveles: 10, criterios: 30 }
 const LARGO = { nombre: 120, corto: 300, texto: 5000 }
 
 // Texto seguro: si no es texto, queda vacío; si es muy largo, se recorta
@@ -162,6 +189,24 @@ function leerPlan(v: unknown): PlanCompartido | null {
   return p.tema.trim() || p.materia.trim() ? p : null
 }
 
+// Etapa 34: un día del calendario que llega de fuera. Revisamos que el
+// tipo exista y que las fechas tengan sentido (con la misma regla que
+// usa el formulario del calendario).
+const TIPOS_CALENDARIO = Object.keys(NOMBRE_TIPO) as TipoCalendario[]
+function leerEvento(v: unknown): EventoCompartido | null {
+  if (!esObjeto(v)) return null
+  const tipo = TIPOS_CALENDARIO.find((t) => t === v.tipo)
+  if (!tipo) return null
+  const e: EventoCompartido = {
+    tipo,
+    nombre: texto(v.nombre, LARGO.nombre).trim(),
+    inicio: texto(v.inicio, 10),
+    fin: texto(v.fin, 10),
+  }
+  if (v.sep === 1) e.sep = 1
+  return validarEvento(e) ? null : e
+}
+
 export type Lectura = { ok: true; paquete: Paquete; descartados: number } | { ok: false; error: string }
 
 // Recibe lo que sea (el JSON ya convertido a objeto) y devuelve un
@@ -195,6 +240,7 @@ export function leerPaquete(v: unknown): Lectura {
     rubricas: todos(v.rubricas, MAX.rubricas, leerRubrica),
     plantillas: todos(v.plantillas, MAX.plantillas, leerPlantilla),
     planeaciones: todos(v.planeaciones, MAX.planeaciones, leerPlan),
+    calendario: todos(v.calendario, MAX.calendario, leerEvento),
   }
   if (totalDe(paquete) === 0) return { ok: false, error: 'El paquete está vacío o dañado: no trae nada que se pueda usar.' }
   return { ok: true, paquete, descartados }
@@ -211,6 +257,11 @@ export function firmaRubrica(r: RubricaCompartida): string {
     r.niveles.map((n) => [n.nombre.trim(), n.puntos]),
     r.criterios.map((c) => [c.nombre.trim(), c.peso, r.niveles.map((n) => (c.descripciones[n.id] ?? '').trim())]),
   ])
+}
+
+// Etapa 34: ¿este día del calendario ya lo tienes? (mismo tipo y fechas)
+export function yaTienesEvento(e: EventoCompartido, tengo: EventoCompartido[]): boolean {
+  return tengo.some((t) => mismoEvento(e, t))
 }
 
 export function firmaPlantilla(p: PlantillaCompartida): string {

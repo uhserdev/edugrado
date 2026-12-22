@@ -1,14 +1,17 @@
 // ─────────────────────────────────────────────────────────────
 // EnviarPaquete.tsx — Elige qué compartir y cómo (etapa 25).
+// Etapa 34: también el calendario escolar (todo junto, con una casilla).
 // ─────────────────────────────────────────────────────────────
 import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, hoy } from '../../db'
 import { sumarDias } from '../../inicio/resumen'
 import { lunesDe, nombreSemana, tituloDe } from '../../planeaciones/calculo'
+import { NOMBRE_TIPO } from '../../calendario/calculo'
 import {
   aCodigo,
   crearPaquete,
+  eventoACompartir,
   planACompartir,
   plantillaACompartir,
   resumenPaquete,
@@ -27,7 +30,8 @@ function alternar(s: Set<number>, id: number): Set<number> {
   return n
 }
 
-export default function EnviarPaquete() {
+// "inicial": si llegas desde Agenda → Calendario, la casilla del calendario ya viene marcada
+export default function EnviarPaquete({ inicial }: { inicial?: 'calendario' }) {
   const [lunes, setLunes] = useState(() => lunesDe(hoy()))
   const rubricas = useLiveQuery(() => db.rubricas.orderBy('nombre').toArray())
   const plantillas = useLiveQuery(() => db.plantillasAviso.toArray())
@@ -39,6 +43,8 @@ export default function EnviarPaquete() {
     [lunes],
   )
   const grupos = useLiveQuery(() => db.grupos.toArray())
+  const calendario = useLiveQuery(() => db.calendario.orderBy('inicio').toArray())
+  const [conCalendario, setConCalendario] = useState(inicial === 'calendario')
 
   const [selR, setSelR] = useState(new Set<number>())
   const [selT, setSelT] = useState(new Set<number>())
@@ -47,7 +53,7 @@ export default function EnviarPaquete() {
   const [codigo, setCodigo] = useState({ texto: '', de: '' }) // "de": para qué paquete era
   const [aviso, setAviso] = useState('')
 
-  if (!rubricas || !plantillas || !planes || !grupos) return <p>⏳ Cargando…</p>
+  if (!rubricas || !plantillas || !planes || !grupos || !calendario) return <p>⏳ Cargando…</p>
 
   // Arma el paquete con lo que está marcado
   function paquete() {
@@ -56,6 +62,7 @@ export default function EnviarPaquete() {
         rubricas: rubricas!.filter((r) => selR.has(r.id)).map(rubricaACompartir),
         plantillas: plantillas!.filter((p) => selT.has(p.id)).map(plantillaACompartir),
         planeaciones: planes!.filter((p) => selP.has(p.id)).map((p) => planACompartir(p, lunes)),
+        calendario: conCalendario ? calendario!.map(eventoACompartir) : [],
       },
       autor,
       hoy(),
@@ -162,6 +169,28 @@ export default function EnviarPaquete() {
         <p className="text-xs text-slate-500 mt-1">
           No se comparten la fecha exacta, el grupo ni tus observaciones; sí el día de la semana.
         </p>
+      </div>
+
+      {/* Etapa 34: el calendario escolar completo (vacaciones, festivos, CTE…) */}
+      <div className={caja}>
+        <h3 className="font-semibold">🗓️ Calendario escolar</h3>
+        {calendario.length === 0 ? (
+          <p className="text-sm text-slate-500">Aún no capturas tu calendario. Se hace en Agenda → Calendario.</p>
+        ) : (
+          <>
+            {casilla(
+              'cal',
+              conCalendario,
+              () => setConCalendario(!conCalendario),
+              `Mi calendario (${calendario.length} ${calendario.length === 1 ? 'fecha' : 'fechas'})`,
+              [...new Set(calendario.map((e) => NOMBRE_TIPO[e.tipo]))].join(', '),
+            )}
+            <p className="text-xs text-slate-500 mt-1">
+              Ideal para que una sola persona capture los días de la escuela (CTE, festivos locales, suspensiones) y
+              los demás lo reciban. Tus compañeros eligen si lo suman al suyo o lo reemplazan.
+            </p>
+          </>
+        )}
       </div>
 
       <div className={caja}>

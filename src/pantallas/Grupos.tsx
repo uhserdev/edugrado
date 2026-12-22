@@ -6,7 +6,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { db, esActivo, type Grupo } from '../db'
 import type { Pantalla } from '../App'
 import { reactivarGrupo } from '../ciclo/datos'
-import { BarChart3, BookOpenText, ClipboardCheck, GraduationCap, Mail, Plus, SquarePen, UserRound } from 'lucide-react'
+import { BarChart3, BookOpenText, ChartColumnBig, ClipboardCheck, GraduationCap, Images, Mail, Plus, SquarePen, UserRound } from 'lucide-react'
 
 export default function Grupos({ ir }: { ir: (p: Pantalla) => void }) {
   const [nombre, setNombre] = useState('')
@@ -76,13 +76,16 @@ export default function Grupos({ ir }: { ir: (p: Pantalla) => void }) {
                 <ClipboardCheck size={17} /> Pasar lista
               </button>
             </div>
-            <div className="mt-3 grid grid-cols-5 gap-1 border-t border-slate-100 pt-2">
+            {/* Etapa 35-36: + Portafolio y Estadísticas (7 accesos: 4 + 3 en teléfono) */}
+            <div className="mt-3 grid grid-cols-4 gap-1 border-t border-slate-100 pt-2 sm:grid-cols-7">
               {[
                 { texto: 'Alumnos', icono: <UserRound size={19} />, p: { tipo: 'alumnos', grupoId: g.id } as Pantalla },
                 { texto: 'Calificar', icono: <SquarePen size={19} />, p: { tipo: 'calif', grupoId: g.id, pestana: 'captura' } as Pantalla },
                 { texto: 'Asistencia', icono: <BarChart3 size={19} />, p: { tipo: 'asistencia', grupoId: g.id } as Pantalla },
                 { texto: 'Avisos', icono: <Mail size={19} />, p: { tipo: 'avisos', grupoId: g.id, pestana: 'enviar' } as Pantalla },
                 { texto: 'Diario', icono: <BookOpenText size={19} />, p: { tipo: 'diario', grupoId: g.id } as Pantalla },
+                { texto: 'Portafolio', icono: <Images size={19} />, p: { tipo: 'portafolio', grupoId: g.id } as Pantalla },
+                { texto: 'Estadísticas', icono: <ChartColumnBig size={19} />, p: { tipo: 'estadisticas', grupoId: g.id } as Pantalla },
               ].map((x) => (
                 <button
                   key={x.texto}
@@ -137,6 +140,12 @@ export default function Grupos({ ir }: { ir: (p: Pantalla) => void }) {
                       </button>
                       <button className="text-xs border rounded-lg px-2 py-1" onClick={() => ir({ tipo: 'diario', grupoId: g.id })}>
                         📓 Diario
+                      </button>
+                      <button className="text-xs border rounded-lg px-2 py-1" onClick={() => ir({ tipo: 'portafolio', grupoId: g.id })}>
+                        Portafolio
+                      </button>
+                      <button className="text-xs border rounded-lg px-2 py-1" onClick={() => ir({ tipo: 'estadisticas', grupoId: g.id })}>
+                        Estadísticas
                       </button>
                       <button
                         className="text-xs text-blue-700 px-2 py-1"
