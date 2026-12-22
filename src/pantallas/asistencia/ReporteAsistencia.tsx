@@ -5,7 +5,8 @@
 // ─────────────────────────────────────────────────────────────
 import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { db, hoy, type Periodo } from '../../db'
+import { db, hoy, type Asistencia, type Periodo } from '../../db'
+import { quitarLista, restaurarLista } from '../../asistencia/datos'
 import type { Pantalla } from '../../App'
 import {
   fechaCorta,
@@ -19,7 +20,7 @@ import {
 import { entregarArchivo } from '../../archivos'
 import { leerEncabezado } from '../../reportes/encabezado'
 import DetalleAsistencia from './DetalleAsistencia'
-import { CalendarX2, ClipboardCheck } from 'lucide-react'
+import { CalendarX2, ClipboardCheck, Trash2, Undo2 } from 'lucide-react'
 import { useCalendario } from '../../calendario/datos'
 import { cicloActual, diaLibre, diasSinLista } from '../../calendario/calculo'
 import { Regresar } from '../../ui/navegacion'
@@ -84,6 +85,16 @@ export default function ReporteAsistencia({ grupoId, ir }: Props) {
   const [orden, setOrden] = useState<'lista' | 'faltas'>('lista')
   const [detalle, setDetalle] = useState<FilaAlumno | null>(null)
   const [ocupado, setOcupado] = useState(false)
+  // Etapa 33 (mejora): quitar una lista pasada en día sin clase (dos toques + deshacer)
+  const [porQuitar, setPorQuitar] = useState<string | null>(null)
+  const [quitada, setQuitada] = useState<{ fecha: string; marcas: Asistencia[] } | null>(null)
+
+  async function quitar(fecha: string) {
+    if (porQuitar !== fecha) return setPorQuitar(fecha)
+    const marcas = await quitarLista(grupoId, fecha)
+    setPorQuitar(null)
+    setQuitada({ fecha, marcas })
+  }
 
   const conFechas = (periodos ?? []).filter((p) => p.inicio || p.fin)
   const periodo = conFechas.find((p) => p.id === periodoId) ?? conFechas[0]
@@ -242,6 +253,27 @@ export default function ReporteAsistencia({ grupoId, ir }: Props) {
       </div>
 
       {/* ── Etapa 33: el calendario escolar ── */}
+      {/* Lista quitada: con opción de deshacer */}
+      {quitada && (
+        <div role="status" className="flex flex-wrap items-center gap-2 rounded-lg bg-slate-100 px-3 py-2.5 text-sm">
+          <span className="flex-1">
+            Se quitó la lista del {fechaCorta(quitada.fecha)} ({quitada.marcas.length} {quitada.marcas.length === 1 ? 'marca' : 'marcas'}).
+          </span>
+          <button
+            className="inline-flex items-center gap-1 font-semibold text-blue-700"
+            onClick={async () => {
+              await restaurarLista(quitada.marcas)
+              setQuitada(null)
+            }}
+          >
+            <Undo2 size={15} /> Deshacer
+          </button>
+          <button aria-label="Cerrar mensaje" className="px-1 text-lg leading-none text-slate-500" onClick={() => setQuitada(null)}>
+            ×
+          </button>
+        </div>
+      )}
+
       {calendario.length === 0 ? (
         <p className="text-xs text-slate-500">
           Consejo: captura tu calendario escolar (Agenda → Calendario) y aquí verás qué días de clase te faltó pasar lista.
@@ -276,11 +308,29 @@ export default function ReporteAsistencia({ grupoId, ir }: Props) {
               </div>
             )}
             {enDiaLibre.length > 0 && (
-              <p className="text-xs text-slate-600">
-                Ojo: pasaste lista en {enDiaLibre.length === 1 ? 'un día marcado' : `${enDiaLibre.length} días marcados`} sin clase (
-                {enDiaLibre.map((x) => `${fechaCorta(x.f, false)}: ${x.libre!.nombre}`).join('; ')}). Sí cuentan en el reporte; si fue un
-                error, bórrala o corrige el calendario.
-              </p>
+              <div className="text-xs text-slate-600">
+                <p className="mb-1.5">
+                  Ojo: pasaste lista en {enDiaLibre.length === 1 ? 'un día marcado' : `${enDiaLibre.length} días marcados`} sin clase.
+                  Esas listas sí cuentan en el reporte. Si fue un error, quítala (o corrige el calendario si ese día sí hubo clase):
+                </p>
+                <ul className="space-y-1">
+                  {enDiaLibre.map((x) => (
+                    <li key={x.f} className="flex flex-wrap items-center gap-2">
+                      <span className="flex-1">
+                        <b>{fechaCorta(x.f, false)}</b> · {x.libre!.nombre}
+                      </span>
+                      <button
+                        onClick={() => quitar(x.f)}
+                        className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 font-semibold ring-1 ring-inset ${
+                          porQuitar === x.f ? 'bg-red-600 text-white ring-red-600' : 'bg-white text-red-700 ring-red-200 hover:bg-red-50'
+                        }`}
+                      >
+                        <Trash2 size={13} /> {porQuitar === x.f ? '¿Seguro? Quitar' : 'Quitar esta lista'}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
             )}
           </div>
         )

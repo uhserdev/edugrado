@@ -3,8 +3,10 @@
 // Se guarda al instante en el dispositivo (sin internet).
 import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { db, hoy, type Estado } from '../db'
-import { BarChart3, CheckCheck, Palmtree } from 'lucide-react'
+import { db, hoy, type Asistencia, type Estado } from '../db'
+import { BarChart3, CheckCheck, Palmtree, Trash2, Undo2 } from 'lucide-react'
+import { quitarLista, restaurarLista } from '../asistencia/datos'
+import { fechaCorta } from '../asistencia/calculo'
 import { useCalendario } from '../calendario/datos'
 import { diaLibre } from '../calendario/calculo'
 import { Regresar, TituloPantalla } from '../ui/navegacion'
@@ -27,7 +29,15 @@ const estilo: Record<Estado, string> = {
 }
 
 export default function PasarLista({ grupoId, fecha: fechaInicial, ir }: Props) {
-  const [fecha, setFecha] = useState(fechaInicial ?? hoy())
+  const [fecha, setFechaReal] = useState(fechaInicial ?? hoy())
+  // Etapa 33 (mejora): quitar la lista de un día. "seguro" = segundo toque;
+  // "quitada" = lo que se borró, para poder deshacerlo.
+  const [seguro, setSeguro] = useState(false)
+  const [quitada, setQuitada] = useState<{ fecha: string; marcas: Asistencia[] } | null>(null)
+  const setFecha = (f: string) => {
+    setFechaReal(f)
+    setSeguro(false)
+  }
   const grupo = useLiveQuery(() => db.grupos.get(grupoId), [grupoId])
   const alumnos = useLiveQuery(
     () => db.alumnos.where('grupoId').equals(grupoId).sortBy('nombre'),
@@ -54,6 +64,34 @@ export default function PasarLista({ grupoId, fecha: fechaInicial, ir }: Props) 
       await db.asistencias.add({ alumnoId, grupoId, fecha, estado: 'presente' })
     }
   }
+
+  // Etapa 33 (mejora): borra todas las marcas de este grupo en esta fecha
+  async function quitar() {
+    if (!seguro) return setSeguro(true)
+    const marcas = await quitarLista(grupoId, fecha)
+    setSeguro(false)
+    setQuitada({ fecha, marcas })
+  }
+
+  async function deshacer() {
+    if (!quitada) return
+    await restaurarLista(quitada.marcas)
+    setQuitada(null)
+  }
+
+  // Botón "Quitar la lista de este día" (dos toques)
+  const botonQuitar = (n: number) => (
+    <button
+      onClick={quitar}
+      className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-semibold ring-1 ring-inset ${
+        seguro ? 'bg-red-600 text-white ring-red-600 hover:bg-red-700' : 'bg-white text-red-700 ring-red-200 hover:bg-red-50'
+      }`}
+    >
+      <Trash2 size={15} />
+      {seguro ? `¿Seguro? Quitar ${n} ${n === 1 ? 'marca' : 'marcas'}` : 'Quitar la lista de este día'}
+    </button>
+  )
+  const hayLista = (registros?.length ?? 0) > 0
 
   // "Todos presentes": marca a quien aún no tenga registro
   async function todosPresentes() {
@@ -103,10 +141,30 @@ export default function PasarLista({ grupoId, fecha: fechaInicial, ir }: Props) 
       {libre && (
         <div role="status" className="mb-3 flex items-start gap-2.5 rounded-lg bg-emerald-50 px-3 py-2.5 text-sm text-emerald-900 ring-1 ring-emerald-200">
           <Palmtree size={18} className="mt-0.5 shrink-0" />
-          <span>
-            <b>Este día no hay clases</b> según tu calendario ({libre.nombre}). Si de todos modos diste clase, puedes pasar lista
-            normalmente.
+          <div className="flex-1 space-y-2">
+            <p>
+              <b>Este día no hay clases</b> según tu calendario ({libre.nombre}).{' '}
+              {hayLista
+                ? 'Ya hay una lista guardada este día. Si la pasaste por error, quítala:'
+                : 'Si de todos modos diste clase, puedes pasar lista normalmente.'}
+            </p>
+            {hayLista && botonQuitar(registros!.length)}
+          </div>
+        </div>
+      )}
+
+      {/* Lista quitada: con opción de deshacer */}
+      {quitada && (
+        <div role="status" className="mb-3 flex flex-wrap items-center gap-2 rounded-lg bg-slate-100 px-3 py-2.5 text-sm">
+          <span className="flex-1">
+            Se quitó la lista del {fechaCorta(quitada.fecha)} ({quitada.marcas.length} {quitada.marcas.length === 1 ? 'marca' : 'marcas'}).
           </span>
+          <button className="inline-flex items-center gap-1 font-semibold text-blue-700" onClick={deshacer}>
+            <Undo2 size={15} /> Deshacer
+          </button>
+          <button aria-label="Cerrar mensaje" className="px-1 text-lg leading-none text-slate-500" onClick={() => setQuitada(null)}>
+            ×
+          </button>
         </div>
       )}
 
@@ -141,6 +199,8 @@ export default function PasarLista({ grupoId, fecha: fechaInicial, ir }: Props) 
           )
         })}
       </ul>
+      {/* También en un día normal: por si pasaste lista en la fecha equivocada */}
+      {hayLista && !libre && <div className="mt-6 flex justify-end">{botonQuitar(registros!.length)}</div>}
     </section>
   )
 }
